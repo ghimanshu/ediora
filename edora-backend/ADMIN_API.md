@@ -288,3 +288,14 @@ Migration `0023` adds `journal_deployments` with a unique version number per jou
 - `GET /api/v1/admin/deployments/N/site/{file}`: admin-only immutable HTML/CSS/PDF preview. All browser traffic passes through matching internal `/api` routes.
 
 Snapshots include active pages and generated system pages, template settings, journal information, published Current/Archives articles and their PDFs. Preview scripts and submission forms are disabled so versions never fetch later journal changes. Requests appear as persistent notifications/counts in Editor Journals; active super admins also receive email alerts in a background task. Mail failures are logged without discarding requests. Requesting deployment does not configure hosting or publish a subdomain. Deleting a journal also removes its deployment history.
+
+## Account notifications
+Migration `0024` adds `notifications`, owned by an editor/admin account with unread status, subject, plain-text body, safe internal detail link and creation time. Notifications are saved in the event transaction before SMTP delivery, and remain available when email fails. Existing historical emails are not backfilled. Verification notifications intentionally exclude secret verification tokens.
+
+Current coverage: registration/resend/email-change verification, contact requests (active admins and a configured contact recipient with an account), manuscript submissions (journal editor), deployment requests (active admins), and deployment request acknowledgements (editor, with matching email). New email-producing flows should call `notifications.notify` in the originating transaction, or `notify_admins` for admin broadcasts, before attempting mail delivery.
+
+- `GET /api/v1/notifications?unread_only=false&offset=0&limit=20`: authenticated account inbox, filtered total and unread count; limit 1–100.
+- `PATCH /api/v1/notifications/{id}` with `{ "is_read": true }` or false: change only the signed-in account's notification; another account's ID returns 404.
+- `PATCH /api/v1/notifications/read-all`: mark the account's notifications read, returning 204.
+
+Both portals call internal `/api/notifications` routes. Writes require the normal session token, matching editor code and gateway key. No public read access or browser-to-backend requests are added. Menu unread counts refresh every 30 seconds, on navigation, visibility changes and read-status changes.

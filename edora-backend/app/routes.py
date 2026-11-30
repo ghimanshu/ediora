@@ -11,6 +11,7 @@ from app.models import Editor, Verification, Session, Contact, WebsiteTemplateSe
 from app.schemas import AdminUserUpdate, UserList, Register, Login, TokenInput, EditorOutput, EmailInput, ContactInput
 from app.security import password_hasher, DUMMY_HASH, new_token, digest
 from app.emails import send_email
+from app.notifications import notify, notify_admins
 
 router = APIRouter(prefix="/api/v1")
 bearer = HTTPBearer(auto_error=False)
@@ -26,6 +27,7 @@ def verification_email(db, editor):
     token = new_token()
     db.add(Verification(token_hash=digest(token), editor_id=editor.id,
                         expires_at=now() + timedelta(minutes=settings.verification_minutes)))
+    notify(db, editor, "Verify your Edora email", "A verification email was requested for your account. Follow the link in your email to verify your address.")
     db.commit()
     try:
         send_email(editor.email, "Verify your Edora email",
@@ -117,6 +119,7 @@ def logout(editor: Editor = Depends(current_editor), credentials: HTTPAuthorizat
 def contact(data: ContactInput, db: DBSession = Depends(get_db)):
     record = Contact(**data.model_dump())
     db.add(record)
+    notify_admins(db, "New Edora contact request", f"Name: {data.name}\nEmail: {data.email}\n\n{data.message}", recipient_email=settings.contact_to)
     db.commit()
     try:
         send_email(settings.contact_to, "New Edora contact request",

@@ -19,6 +19,7 @@ from app import routes
 from app.website_export import build_website_zip
 from app.journal_feed_routes import issue_conditions, serialize_issues
 from app.config import settings
+from app.notifications import notify
 from app.journal_schemas import JournalOutput
 
 logger = logging.getLogger(__name__)
@@ -80,6 +81,13 @@ def notify_admin(email, journal_name, version, count, editor_name, journal_id, r
     except Exception:
         logger.warning("Deployment request %s saved; admin email delivery failed", request_id)
 
+def notify_requester(email, journal_name, version, count, journal_id):
+    try:
+        routes.send_email(email, f"Deployment request received: {journal_name} V{version}",
+                          f"Your request for {journal_name} V{version}, with {count} live pages, has been sent to the admin for review. View: {settings.frontend_url}/dashboard/journal/{journal_id}")
+    except Exception:
+        logger.warning("Deployment requester email delivery failed for journal %s", journal_id)
+
 @router.get("/editor/journal/deployments")
 def editor_history(journal_id:int=Query(gt=0),editor:Editor=Depends(editor_account),db:DBSession=Depends(get_db)):
     journal=own_journal(db,editor.id,journal_id)
@@ -101,12 +109,18 @@ def request_deployment(data:Confirmation,background_tasks:BackgroundTasks,journa
     version=(db.scalar(select(func.max(JournalDeployment.version)).where(JournalDeployment.journal_id==journal.id)) or 0)+1
     snapshot=JournalOutput.model_validate(journal_output(db,journal)).model_dump(mode="json")
     row=JournalDeployment(journal_id=journal.id,version=version,page_count=count,snapshot=snapshot,website_zip=archive)
-    db.add(row);db.commit();db.refresh(row)
+    db.add(row)
+    admins=db.scalars(select(Editor).where(Editor.role=="super_admin",Editor.is_active.is_(True))).all()
+    for admin in admins:
+        notify(db, admin, f"Deployment requested: {journal.name} V{version}", f"{editor.first_name} {editor.last_name} ({editor.email}) requested deployment with {count} live pages.", f"/admin/editor-journals/{journal.id}")
+    notify(db, editor, f"Deployment request received: {journal.name} V{version}", f"Your request for V{version}, with {count} live pages, has been sent to the admin for review.", f"/dashboard/journal/{journal.id}")
+    db.commit();db.refresh(row)
     # The stored request is the durable admin notification; mail is an additional alert.
     admins=db.scalars(select(Editor).where(Editor.role=="super_admin",Editor.is_active.is_(True))).all()
     for admin in admins:
         background_tasks.add_task(notify_admin, admin.email, journal.name, version, count,
                                   f"{editor.first_name} {editor.last_name} ({editor.email})", journal.id, row.id)
+    background_tasks.add_task(notify_requester, editor.email, journal.name, version, count, journal.id)
     return summary(row)
 
 @router.get("/admin/editor-journals/{journal_id}/deployments")

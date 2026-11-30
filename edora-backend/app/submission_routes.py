@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session as DBSession
 from app.database import get_db
 from app.models import Editor, EditorJournal, SubmissionCaptcha, JournalArticle, now
 from app.emails import send_manuscript_email
+from app.notifications import notify
 router = APIRouter(prefix="/api/v1/public/journals")
 
 def published_journal(db, editor_code, journal_slug):
@@ -89,6 +90,7 @@ def submit(data: SubmissionInput, editor_code: str = Path(pattern=r"^[a-z0-9]{8}
         raise HTTPException(422,"Provide up to 50 author names, each no longer than 120 characters.")
     record=JournalArticle(journal_id=journal.id,submitter_name=data.full_name,submitter_email=str(data.email),title=data.title,authors=authors,abstract=data.abstract,how_to_cite=data.how_to_cite,pdf_content=pdf,pdf_size=len(pdf),pdf_filename="manuscript.pdf",status="Submitted",is_published=False)
     db.add(record)
+    notify(db, editor, "New manuscript submission - " + journal.name, f"Article: {record.title}\nSubmitted by: {record.submitter_name} <{record.submitter_email}>\nAuthors: {', '.join(record.authors)}\n\n{record.abstract}", "/dashboard/articles")
     db.commit()
     try:
         send_manuscript_email(editor.email,journal.name,record)

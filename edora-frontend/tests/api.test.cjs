@@ -358,3 +358,19 @@ test("deployment requests and version previews use authenticated internal routes
   assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
   assert.equal(preview.headers.get('content-security-policy'),"default-src 'none'");
 });
+
+test("notification inbox and read controls use internal authenticated routes", async () => {
+  const origin=process.env.APP_ORIGIN ?? "http://localhost:3000";
+  let forwarded;
+  const proxy=loadModule("src/app/api/[...path]/route.ts",async (url,options)=>{forwarded={url,options};return Response.json({id:1,is_read:true});});
+  const cookies={cookie:'edora_session=test-session'};
+  const inbox=await proxy.GET(testRequest(`${origin}/api/notifications?unread_only=true`,{headers:cookies}),context('notifications'));
+  assert.equal(inbox.status,200);
+  assert.ok(forwarded.url.endsWith('/notifications?unread_only=true'));
+  const anonymous=await proxy.PATCH(testRequest(`${origin}/api/notifications/1`,{method:'PATCH',headers:{origin,'content-type':'application/json'},body:'{"is_read":true}'}),context('notifications/1'));
+  assert.equal(anonymous.status,401);
+  const read=await proxy.PATCH(testRequest(`${origin}/api/notifications/1`,{method:'PATCH',headers:{...cookies,origin,'content-type':'application/json'},body:'{"is_read":true}'}),context('notifications/1'));
+  assert.equal(read.status,200);
+  assert.equal(forwarded.options.headers['X-Editor-Code'],'ab12cd34');
+  assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
+});

@@ -14,7 +14,7 @@ from alembic.config import Config
 from alembic import command
 from app.main import app
 from app.database import SessionLocal
-from app.models import Editor, Verification, Session, Contact, WebsiteTemplateSelection, WebPage, EditorJournal, EditorJournalPage, JournalDeployment, JournalIssue, JournalArticle, ManuscriptSubmission, SubmissionCaptcha
+from app.models import Editor, Verification, Session, Contact, WebsiteTemplateSelection, WebPage, EditorJournal, EditorJournalPage, JournalDeployment, Notification, JournalIssue, JournalArticle, ManuscriptSubmission, SubmissionCaptcha
 from app import routes
 from app.security import digest
 
@@ -24,7 +24,7 @@ def setup(monkeypatch):
     monkeypatch.setattr(settings,"internal_api_key","test-internal-key")
     command.upgrade(Config('alembic.ini'), 'head')
     with SessionLocal() as db:
-        for model in (JournalDeployment, SubmissionCaptcha, ManuscriptSubmission, JournalArticle, JournalIssue, EditorJournalPage, EditorJournal, WebPage, WebsiteTemplateSelection, Session, Verification, Contact, Editor):
+        for model in (Notification, JournalDeployment, SubmissionCaptcha, ManuscriptSubmission, JournalArticle, JournalIssue, EditorJournalPage, EditorJournal, WebPage, WebsiteTemplateSelection, Session, Verification, Contact, Editor):
             db.execute(delete(model))
         db.commit()
     messages = []
@@ -923,6 +923,7 @@ def test_visitor_manuscript_submission_captcha_and_editor_delivery(client, setup
     with SessionLocal() as db:
         saved=db.get(JournalArticle,response.json()["reference"])
         assert saved.journal_id == journal["id"] and saved.notification_sent
+        assert db.scalar(select(Notification).where(Notification.subject == "New manuscript submission - " + journal["name"])).is_read is False
         assert saved.submitter_email == "visitor@example.com" and saved.pdf_content == pdf
         assert saved.status == "Submitted" and not saved.is_published
         assert saved.pdf_size == len(pdf) and saved.submitter_name == "Visitor Name"
@@ -951,6 +952,7 @@ def test_visitor_manuscript_submission_captcha_and_editor_delivery(client, setup
     assert pending.status_code == 201 and "pending" in pending.json()["message"]
     with SessionLocal() as db:
         assert not db.get(JournalArticle,pending.json()["reference"]).notification_sent
+        assert db.scalar(select(Notification).where(Notification.subject == "New manuscript submission - " + journal["name"]).order_by(Notification.id.desc())).is_read is False
     # Owner deletion also removes private visitor manuscripts.
     assert client.delete(f'/api/v1/editor/journal?journal_id={journal["id"]}',headers=headers).status_code == 204
     with SessionLocal() as db:
@@ -1126,6 +1128,10 @@ def test_deployment_versions_require_publication_and_preserve_immutable_preview(
     first=first.json()
     assert first['version']==1 and first['page_count']==4
     assert any('Deployment requested' in message[1] for message in setup)
+    assert any('Deployment request received' in message[1] for message in setup)
+    assert any(item['subject'].startswith('Deployment requested:') for item in client.get('/api/v1/notifications',headers=admin).json()['items'])
+    assert any(item['subject'].startswith('Deployment request received:') for item in client.get('/api/v1/notifications',headers=headers).json()['items'])
+
     preview=first['preview_path'].replace('/api/','/api/v1/',1)
     assert client.get(preview).status_code==401
     assert client.get(preview,headers=headers).status_code==403
@@ -1153,3 +1159,33 @@ def test_deployment_versions_require_publication_and_preserve_immutable_preview(
     assert client.get(history,headers=headers).status_code==403
     assert len(client.get(url,headers=headers).json())==2
     assert client.get('/api/v1/admin/editor-journals',headers=admin).json()['items'][0]['deployment_requests']==2
+
+def test_notifications_are_unread_owner_scoped_and_survive_email_failures(client,setup,monkeypatch):
+    from app.config import settings
+    from app.seed_admin import seed_admin
+    monkeypatch.setattr(settings,'super_admin_email','notifications-admin@example.com')
+    monkeypatch.setattr(settings,'super_admin_password','admin-password-1234')
+    seed_admin()
+    admin=auth_headers(client,client.post('/api/v1/auth/login',json={'email':settings.super_admin_email,'password':settings.super_admin_password}).json()['access_token'])
+    headers=auth_headers(client,authenticate(client,setup))
+    assert client.get('/api/v1/notifications').status_code==401
+    inbox=client.get('/api/v1/notifications',headers=headers).json()
+    assert inbox['unread_count']==1 and not inbox['items'][0]['is_read']
+    notice=inbox['items'][0]
+    assert 'token=' not in notice['body']
+    assert client.patch(f'/api/v1/notifications/{notice["id"]}',headers=admin,json={'is_read':True}).status_code==404
+    assert client.patch(f'/api/v1/notifications/{notice["id"]}',headers=headers,json={'is_read':'true'}).status_code==422
+    assert client.patch(f'/api/v1/notifications/{notice["id"]}',headers={**headers,'X-Editor-Code':'wrong123'},json={'is_read':True}).status_code==403
+    assert client.patch(f'/api/v1/notifications/{notice["id"]}',headers=headers,json={'is_read':True}).json()['is_read']
+    assert client.get('/api/v1/notifications?unread_only=true',headers=headers).json()['items']==[]
+    assert client.patch(f'/api/v1/notifications/{notice["id"]}',headers=headers,json={'is_read':False}).status_code==200
+    assert client.patch('/api/v1/notifications/read-all',headers=headers,json={}).status_code==204
+    assert client.get('/api/v1/notifications',headers=headers).json()['unread_count']==0
+    def failed_mail(*args): raise RuntimeError('SMTP unavailable')
+    monkeypatch.setattr(routes,'send_email',failed_mail)
+    response=client.post('/api/v1/contact',json={'name':'Reader','email':'reader@example.com','message':'Please help with journal information.'})
+    assert response.status_code==201
+    admin_inbox=client.get('/api/v1/notifications',headers=admin).json()
+    assert admin_inbox['unread_count']==1
+    assert admin_inbox['items'][0]['subject']=='New Edora contact request'
+    assert client.get('/api/v1/notifications',headers=headers).json()['total']==1

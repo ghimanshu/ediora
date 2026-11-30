@@ -12,7 +12,9 @@ const allowed: Record<string, string> = {
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const path = (await context.params).path.join("/");
   const versionFile = /^admin\/deployments\/[1-9]\d*\/site\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/.test(path);
-  const methods = versionFile ? ["GET"]
+  const methods = path === "notifications" ? ["GET"]
+    : /^notifications\/(?:read-all|[1-9]\d*)$/.test(path) ? ["PATCH"]
+    : versionFile ? ["GET"]
     : path === "editor/journal/deployments" ? ["GET", "POST"]
     : /^admin\/editor-journals\/[1-9]\d*\/deployments$/.test(path) ? ["GET"]
     : /^admin\/users(?:\/[1-9]\d*)?$/.test(path)
@@ -51,7 +53,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       const gatewayKey = process.env.INTERNAL_API_KEY;
       if (!gatewayKey) return NextResponse.json({ detail: "Internal API gateway is not configured" }, { status: 503 });
       headers["X-Internal-API-Key"] = gatewayKey;
-      const privateWrite = path.startsWith("editor/") || path.startsWith("admin/") || path === "website/template" || path === "auth/logout";
+      const privateWrite = path.startsWith("notifications/") || path.startsWith("editor/") || path.startsWith("admin/") || path === "website/template" || path === "auth/logout";
       if (privateWrite) {
         if (!session) return NextResponse.json({ detail: "Sign in required" }, { status: 401 });
         const identity = await fetch(`${backend}/api/v1/auth/me`, { headers: { Authorization: `Bearer ${session}` }, cache: "no-store", signal: AbortSignal.timeout(20000) });
