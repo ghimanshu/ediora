@@ -1,4 +1,4 @@
-﻿# Register an Article DOI through Zenodo APIs
+# Register an Article DOI through Zenodo APIs
 
 Reviewed: **1 December 2026**. Documentation only: no application changes, account creation, API deposits or publication have been performed.
 
@@ -187,7 +187,67 @@ Our proposed handling policy:
 
 Use bounded retries, sanitised logs and an operator-visible tracking reference. Never assume an arbitrary custom idempotency header is supported. A network failure does not prove that the provider rejected the operation.
 
-## 12. Edora backend integration notes (future work only)
+## 12. End-to-end process from the editor's perspective
+
+**Proposed dashboard experience, not implemented functionality.** The admin performs the Zenodo operations described above; the editor uses Edora and does not need the admin's Zenodo token or account credentials.
+
+### Step 1: Prepare the article
+
+Sign in to the editor dashboard, open **Manage Articles**, and select an article belonging to your journal. Save the final heading, ordered authors, affiliations where available, abstract, citation information and PDF. Confirm the journal, volume/issue and publication date are correct.
+
+Under the initial eligibility policy proposed in `doi.md`, the journal and article must be Published and the volume must be Published or Archived. The DOI area should explain any missing requirements before allowing a request.
+
+### Step 2: Check for an existing DOI
+
+Check whether this exact article already has a DOI. If it does, provide it for admin verification instead of requesting a duplicate. If the record is a different version or a supporting research object, explain that relationship so the admin can decide the appropriate treatment.
+
+### Step 3: Request Zenodo registration
+
+Open the article's **DOI** area and select **Request DOI**. Review the article summary and choose/request the **Zenodo** route where the publisher permits it. Add an optional note and confirm that the rights holder permits depositing the selected PDF under the proposed licence and visibility.
+
+The confirmation should explain that the DOI will identify a Zenodo-hosted record. Publication there is a separate action from publishing a journal website or requesting a subdomain deployment.
+
+### Step 4: Receive the request acknowledgement
+
+After confirming, receive a request reference, submission timestamp and **Requested** status. The admin receives an email and unread notification identifying your article. You receive an acknowledgement by email and an unread notification in **Dashboard -> Notifications**.
+
+Return to the article to track the same request. Repeated clicks should reopen its details rather than create another active request.
+
+### Step 5: Respond to the admin
+
+When the admin starts checking the article, the status becomes **Under Review**. If it changes to **Needs Information**, read the reason in the article/request details or Notifications, correct the requested information, and select **Resubmit**.
+
+For example, the admin may need author-name clarification, a corrected PDF or permission/licence details. The same request retains the discussion and revised metadata history. A **Rejected** request should show a reason and the permitted route to correction or reopening.
+
+### Step 6: Track registration
+
+After approval, the status becomes **Registering** while the admin's process deposits and publishes the approved article on Zenodo. A reserved DOI may be shown as **Reserved - not yet registered**; do not treat it as the completed public link.
+
+If processing fails or the outcome is uncertain, see **Failed** or **Registration Uncertain** with an actionable explanation. Contact the admin or follow the requested correction; do not start an unrelated upload to bypass the pending request.
+
+If you change the PDF or important metadata during processing, the request must show that the article has changed. The admin should reconfirm the exact version before publication instead of silently using whichever version was last edited.
+
+### Step 7: Receive and use the verified DOI
+
+After successful publication and verification, the request becomes **Registered**. Receive an email and unread notification with a link back to the article. The article should display:
+
+- The verified DOI URL and copy/open actions.
+- The Zenodo record link, kept separate from your journal page and PDF links.
+- Registration time and the request reference.
+
+Open the DOI to check that it reaches the intended article record. Use the specific article-version DOI in citations. Normal article editing must not let you replace or clear the registered DOI.
+
+### Step 8: Update the journal website when needed
+
+The proposed DOI integration should expose the link in relevant article details, Current/Archives feeds and fresh website exports. Live API-driven pages may pick up the updated article metadata; existing frozen deployment versions remain unchanged. If the published site uses frozen content, request deployment of a new approved journal version.
+
+A website deployment does not create another article DOI. If the deposited article itself needs correction, request admin assistance with the existing Zenodo record/version workflow.
+
+### Example journey
+
+**Manage Articles -> Select article -> Request DOI (Zenodo) -> Requested -> Under Review -> Needs Information, if required -> Resubmit -> Registering -> Registered -> Notification -> Open/copy DOI.**
+
+## 13. Edora backend integration notes (future work only)
 
 The intended call chain is **dashboard -> internal frontend API -> authenticated Python backend/job -> Zenodo**. No direct authenticated browser-to-Zenodo calls should be added.
 
