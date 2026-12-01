@@ -1,0 +1,203 @@
+﻿# Register an Article DOI through Zenodo APIs
+
+Reviewed: **1 December 2026**. Documentation only: no application changes, account creation, API deposits or publication have been performed.
+
+## 1. Scope and prerequisites
+
+This procedure deposits an authorised article PDF and metadata on Zenodo, publishes the record, and obtains its DOI. It uses the documented **Deposition API** (`/api/deposit/depositions`), not a mixture of that API and differently structured record-draft interfaces.
+
+Zenodo's endpoints are publicly documented; uploading and publishing require authentication. Public availability does not mean anonymous write access. Authorisation to publish must come from the article's rights holder. Check the final PDF, author order, actual publication date, licence and deposit visibility before proceeding.
+
+Use [Zenodo's upload guide](https://help.zenodo.org/docs/deposit/create-new-upload/) alongside this API procedure. Sandbox records are for testing, not production citations.
+
+## 2. Select the environment and create a token
+
+| Environment | Origin |
+| --- | --- |
+| Test | `https://sandbox.zenodo.org` |
+| Production | `https://zenodo.org` |
+
+Create an account in the selected environment. In account Applications, create a personal access token with `deposit:write` and `deposit:actions`. Keep the token server-side. Never put it in browser JavaScript, a journal ZIP, a query string, Git or a notification.
+
+Use these headers for authenticated requests:
+
+```http
+Authorization: Bearer <ZENODO_TOKEN>
+User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)
+```
+
+Add `Content-Type: application/json` for JSON bodies. Replace example contact details with the actual administrator's details. Account/token and API reference: [official developer documentation](https://developers.zenodo.org/#authentication).
+
+In the requests below, `<ORIGIN>` means the selected origin; `<ID>` is returned by Zenodo. Do not copy an ID from another environment. Any returned upload URL must match the selected trusted environment before sending a token to it.
+
+## 3. Create one draft
+
+```http
+POST <ORIGIN>/api/deposit/depositions
+Authorization: Bearer <ZENODO_TOKEN>
+User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)
+Content-Type: application/json
+
+{}
+```
+
+Expected: **201**. Save `id`, `links.bucket` and the returned action links. Retain this draft ID against the editor's DOI request **before** continuing. This is our recommended local tracking rule to prevent duplicate deposits.
+
+Source: [create deposition](https://developers.zenodo.org/#create).
+
+## 4. Prepare and submit article metadata
+
+Create a local JSON document for the approved article. This is an illustrative payload, not real article data. Replace `<VALID_LICENSE_ID>` with the appropriate identifier from Zenodo's licence vocabulary (`GET <ORIGIN>/api/licenses`); do not assume the journal's free-text copyright field is a valid API licence identifier.
+
+```json
+{
+  "metadata": {
+    "upload_type": "publication",
+    "publication_type": "article",
+    "title": "Example: Regional Trade and Economic Growth",
+    "creators": [
+      {"name": "Sharma, Anika", "affiliation": "Example University"},
+      {"name": "Jain, Himanshu", "affiliation": "Example Institute"}
+    ],
+    "description": "An approved abstract describing this article's research and findings.",
+    "publication_date": "2026-12-01",
+    "access_right": "open",
+    "license": "<VALID_LICENSE_ID>",
+    "keywords": ["economics", "trade"],
+    "prereserve_doi": true
+  }
+}
+```
+
+```http
+PUT <ORIGIN>/api/deposit/depositions/<ID>
+Authorization: Bearer <ZENODO_TOKEN>
+User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)
+Content-Type: application/json
+
+<complete JSON document above>
+```
+
+Expected: **200**. Review validation errors before continuing. Metadata field definitions: [deposition metadata](https://developers.zenodo.org/#deposition-metadata).
+
+Our metadata preparation checks:
+
+- Use confirmed family/given names and preserve author order; do not guess name components from Edora's existing strings.
+- Replace the example date with the article's real publication date.
+- Add verified journal title, volume, issue, pages and ISSN using the corresponding documented journal metadata fields where applicable.
+- Confirm any optional ORCID belongs to that author; do not supply invented identifiers.
+- Use an accurate abstract and the rights holder's approved licence. Open access in the example is a choice, not a mandatory default for every deposit.
+- Treat the saved local metadata as a complete authoritative payload for this request; avoid accidentally replacing it with a partial update during retries.
+
+## 5. Optional DOI reservation and existing DOI handling
+
+For a new identifier, the metadata request above asks for reservation. Read the reserved value from `metadata.prereserve_doi.doi`. If needed, include that value in the approved PDF before uploading.
+
+**A reservation is not an active registration.** It becomes registered when the record is published. Deleting the draft loses its reservation. Do not invent a prefix/suffix or replace the returned identifier with an Edora-generated value. [Reservation guidance](https://help.zenodo.org/docs/deposit/describe-records/reserve-doi/)
+
+If the exact article already has a DOI, preserve it by providing `metadata.doi` instead of requesting a second DOI. Do not use a related article's DOI for a separate supporting dataset. This changes the goal from obtaining a new DOI to depositing a record carrying its existing identifier. [Existing DOI instructions](https://help.zenodo.org/docs/deposit/describe-records/reserve-doi/)
+
+## 6. Upload the PDF to the returned bucket
+
+```http
+PUT <links.bucket>/article.pdf
+Authorization: Bearer <ZENODO_TOKEN>
+User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)
+Content-Type: application/pdf
+
+<raw bytes of the approved article.pdf>
+```
+
+This is a binary request, not JSON/base64 or the older multipart file endpoint. `<links.bucket>` is the complete returned URL; do not prepend the origin again.
+
+For an HTTP client such as curl, the equivalent file transfer is:
+
+```bash
+curl --fail-with-body --silent --show-error \
+  --request PUT "$BUCKET_URL/article.pdf" \
+  --header "Authorization: Bearer $ZENODO_TOKEN" \
+  --header "User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)" \
+  --header "Content-Type: application/pdf" \
+  --upload-file ./article.pdf
+```
+
+These are documentation examples, not commands executed by this guide. Load secrets securely rather than pasting literal tokens into commands or logs.
+
+Source: [official bucket-upload quickstart](https://developers.zenodo.org/#quickstart-upload).
+
+## 7. Inspect the saved draft
+
+```http
+GET <ORIGIN>/api/deposit/depositions/<ID>
+Authorization: Bearer <ZENODO_TOKEN>
+User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)
+```
+
+Expected: **200**. Compare the returned `files` and `metadata` against the approved local article snapshot. Check filename, size and available checksum, then review the draft in Zenodo if required.
+
+Our publication checklist: correct article, correct account, complete PDF, correct authors/licence, no duplicate DOI, production environment selected deliberately, and final administrator approval recorded. Do not publish an editor's latest unsaved/unapproved changes by accident.
+
+## 8. Publish the article record
+
+Publication makes the approved deposit public according to its selected access conditions. The administrator should explicitly confirm this action first.
+
+```http
+POST <ORIGIN>/api/deposit/depositions/<ID>/actions/publish
+Authorization: Bearer <ZENODO_TOKEN>
+User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)
+```
+
+Expected: **202 Accepted**. Inspect the response and repeat the authenticated draft GET to establish the final state. The deposition representation documents `submitted`, `state`, `doi`, `doi_url`, `record_id` and `record_url`. A successful HTTP submission alone is not our completion check. [Publish action and response model](https://developers.zenodo.org/#publish)
+
+## 9. Verify the published article and DOI
+
+1. Confirm the deposition is published (`submitted: true`, completed state) and has the expected files and metadata.
+2. Obtain the published record ID/URL and exact DOI from the response; do not reconstruct them from a guessed sequence.
+3. Retrieve the public record:
+
+   ```http
+   GET <ORIGIN>/api/records/<RECORD_ID>
+   ```
+
+4. Confirm title, ordered authors and uploaded PDF match the approved article.
+5. In production, open the returned `doi_url` and confirm it resolves to that Zenodo record. Allow propagation time and retry verification if necessary; do not mint another DOI because resolution is delayed.
+6. Save the verified result locally only after these checks pass. Treat sandbox outcomes as test outcomes, never as a live DOI for an editor.
+
+Public record lookup: [records API](https://developers.zenodo.org/#records). The DOI identifies the Zenodo record; it does not automatically point to the journal's own subdomain.
+
+## 10. Version choice and later changes
+
+For an exact article version, store its version-specific DOI. Keep the concept DOI separately if needed; it represents the set of versions and resolves to the latest version. [Zenodo DOI versioning](https://zenodo.org/help/versioning)
+
+Journal deployment versions V1/V2 are separate from article versions. A page-layout deployment must not create another article DOI. Later file corrections, metadata edits or withdrawals should follow Zenodo's applicable record-management process; do not start a fresh, unrelated upload as a workaround.
+
+## 11. API failure and recovery checklist
+
+Our proposed handling policy:
+
+| Situation | Action |
+| --- | --- |
+| Validation error | Read field errors; correct metadata; retain the same draft |
+| Authentication/permission error | Verify environment, account ownership and token permissions |
+| Conflict or rate limit | Re-read state; respect retry guidance; back off |
+| Upload timeout | Inspect the existing draft/file before attempting another transfer |
+| Publish timeout | Query the saved deposition ID and public record before retrying |
+| Ambiguous create response | Reconcile the account's recent drafts against our request tracking; do not blindly repeat draft creation |
+| Unresolved outcome | Keep request in a pending/uncertain state for admin review |
+
+Use bounded retries, sanitised logs and an operator-visible tracking reference. Never assume an arbitrary custom idempotency header is supported. A network failure does not prove that the provider rejected the operation.
+
+## 12. Edora backend integration notes (future work only)
+
+The intended call chain is **dashboard -> internal frontend API -> authenticated Python backend/job -> Zenodo**. No direct authenticated browser-to-Zenodo calls should be added.
+
+Keep one local request reference mapped to the environment, authorised account, deposition ID, bucket URL, approved PDF hash, metadata hash, publication state, record ID/URL, version DOI and optional concept DOI. Store the agency as DataCite and service as Zenodo. Protect secrets and validate returned URLs against trusted provider hosts.
+
+On verified success, attach the DOI to the same editor-owned article, complete its DOI request and create an unread notification plus email. Keep journal URL, PDF URL, repository URL and DOI URL separate. These are proposed persistence and UI steps; this documentation does not create fields, migrations, endpoints or jobs.
+
+## Official references
+
+- [Zenodo developer API reference](https://developers.zenodo.org/)
+- [Create and publish an upload](https://help.zenodo.org/docs/deposit/create-new-upload/)
+- [Reserved and existing DOIs](https://help.zenodo.org/docs/deposit/describe-records/reserve-doi/)
+- [DOI versioning](https://zenodo.org/help/versioning)
