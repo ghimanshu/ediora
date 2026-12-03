@@ -487,3 +487,73 @@ def test_admin_request_workspace_loads_directly_with_active_lease(client,prepare
     assert data["configured"] is True and "test-zenodo-token" not in response.text
     assert client.get(f'/api/v1/admin/doi-requests/{request_id}',headers=editor).status_code==403
     assert client.get('/api/v1/admin/doi-requests/9999999',headers=admin).status_code==404
+
+
+def test_editor_doi_emails_only_for_registered_doi(client,prepared,monkeypatch,setup):
+    from app.models import DoiEmailOutbox
+    monkeypatch.setattr(settings,"zenodo_environment","production")
+    editor,admin,journal,article,body=prepared
+    owner_email=client.get("/api/v1/auth/me",headers=editor).json()["email"]
+    request_id=start(client,prepared)
+    fake=FakeZenodo("https://zenodo.org");transport=httpx.MockTransport(fake.handler)
+    prepare_only(request_id,transport)
+    with SessionLocal() as db:
+        assert not db.scalars(select(DoiEmailOutbox).where(DoiEmailOutbox.recipient==owner_email)).all()
+    approve(client,prepared,request_id)
+    for _ in range(3): due(request_id);assert process_one(transport)
+    with SessionLocal() as db:
+        mail=db.scalars(select(DoiEmailOutbox).where(DoiEmailOutbox.recipient==owner_email)).all()
+        assert len(mail)==1 and mail[0].subject=="DOI registered"
+        db.add(DoiEmailOutbox(recipient=owner_email,subject="DOI prepared for admin review",body="Old queued workflow message"));db.commit()
+    from app.zenodo_worker import deliver_email
+    while deliver_email(): pass
+    assert [subject for email,subject,body in setup if email==owner_email and subject.startswith("DOI")]==["DOI registered"]
+    with SessionLocal() as db:
+        assert not db.scalars(select(DoiEmailOutbox).where(DoiEmailOutbox.recipient==owner_email,DoiEmailOutbox.subject!="DOI registered")).all()
+
+def test_article_status_switch_and_direct_editor_pages(client,prepared):
+    editor,admin,journal,article,body=prepared
+    assert client.get(f'/api/v1/editor/articles/{article["id"]}',headers=editor).json()["id"]==article["id"]
+    assert client.get(f'/api/v1/editor/volumes/{article["volume_id"]}',headers=editor).status_code==200
+    assert client.get('/api/v1/editor/articles/99999999',headers=editor).status_code==404
+    assert client.get('/api/v1/editor/volumes/99999999',headers=editor).status_code==404
+    url=f'/api/v1/editor/articles/{article["id"]}/status'
+    assert client.patch(url,json={"status":"UnPublished"}).status_code==401
+    assert client.patch(url,headers={**editor,"X-Editor-Code":"badcode1"},json={"status":"UnPublished"}).status_code==403
+    assert client.patch(url,headers=editor,json={"status":"Submitted"}).status_code==422
+    with SessionLocal() as db:
+        record=db.get(JournalArticle,article["id"]);record.doi="10.5281/zenodo.existing";db.commit()
+    response=client.patch(url,headers=editor,json={"status":"UnPublished"})
+    assert response.status_code==200 and response.json()["doi_status"]=="Registered"
+    assert response.json()["is_published"] is False
+    assert client.patch(url,headers=editor,json={"status":"Published"}).json()["is_published"] is True
+    with SessionLocal() as db:
+        assert db.get(JournalArticle,article["id"]).doi=="10.5281/zenodo.existing"
+        assert db.get(JournalArticle,article["id"]).pdf_content==PDF
+
+def test_article_status_switch_blocks_active_doi_and_invalidates_preparation(client,prepared):
+    request_id=start(client,prepared);editor,admin,journal,article,body=prepared
+    url=f'/api/v1/editor/articles/{article["id"]}/status'
+    assert client.patch(url,headers=editor,json={"status":"UnPublished"}).status_code==409
+    fake=FakeZenodo();transport=httpx.MockTransport(fake.handler);prepare_only(request_id,transport)
+    response=client.patch(url,headers=editor,json={"status":"UnPublished"})
+    assert response.status_code==200
+    with SessionLocal() as db: assert db.get(ArticleDoiRequest,request_id).status=="INVALIDATED"
+
+
+def test_editor_detail_and_status_routes_reject_other_editors_articles(client,prepared):
+    from app.models import EditorJournal,JournalIssue
+    editor,admin,journal,article,body=prepared
+    with SessionLocal() as db:
+        original=db.get(EditorJournal,journal["id"]);owner=db.get(Editor,original.editor_id)
+        other=Editor(**{column.name:getattr(owner,column.name) for column in Editor.__table__.columns if column.name not in {"id","email","public_code"}},email="another-editor@example.com",public_code="other123")
+        db.add(other);db.flush()
+        foreign_journal=EditorJournal(**{column.name:getattr(original,column.name) for column in EditorJournal.__table__.columns if column.name not in {"id","editor_id","slug"}},editor_id=other.id,slug="private-journal")
+        db.add(foreign_journal);db.flush()
+        foreign_volume=JournalIssue(journal_id=foreign_journal.id,title="Private volume",volume="1",number="1")
+        db.add(foreign_volume);db.flush()
+        foreign_article=JournalArticle(journal_id=foreign_journal.id,issue_id=foreign_volume.id,title="Private article",authors=["Someone Else"],pdf_content=PDF,pdf_size=len(PDF),status="UnPublished")
+        db.add(foreign_article);db.commit();article_id=foreign_article.id;volume_id=foreign_volume.id
+    assert client.get(f"/api/v1/editor/articles/{article_id}",headers=editor).status_code==404
+    assert client.get(f"/api/v1/editor/volumes/{volume_id}",headers=editor).status_code==404
+    assert client.patch(f"/api/v1/editor/articles/{article_id}/status",headers=editor,json={"status":"Published"}).status_code==404

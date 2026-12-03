@@ -35,6 +35,7 @@ class ArticleInput(BaseModel):
         return [name.strip() for name in names]
 
 class ArticleOutput(BaseModel):
+    doi_status: str = "Not requested"
     article_version: int = 1
     source_article_id: int | None = None
     doi_metadata: DoiMetadata = Field(default_factory=DoiMetadata)
@@ -102,7 +103,11 @@ class VolumeOutput(BaseModel):
 
 def article_output(db, article, journal_name=None):
     volume = db.get(JournalIssue, article.issue_id) if article.issue_id else None
-    return {"article_version":article.article_version,"source_article_id":article.source_article_id,"doi_metadata": article.doi_metadata or {}, "doi": article.doi, "doi_url": "https://doi.org/"+article.doi if article.doi else None, "status": article.status, "submitter_name": article.submitter_name, "submitter_email": article.submitter_email, "notification_sent": article.notification_sent, "journal_name": journal_name if journal_name is not None else db.get(EditorJournal, article.journal_id).name, "created_at": article.created_at, "id": article.id, "journal_id": article.journal_id, "title": article.title, "authors": article.authors,
+    from app.config import settings
+    from app.doi_service import editor_status
+    registration=db.scalar(select(ArticleDoiRequest).where(ArticleDoiRequest.article_id==article.id,ArticleDoiRequest.environment==settings.zenodo_environment).order_by(ArticleDoiRequest.id.desc()).limit(1))
+    doi_status="Registered" if article.doi else editor_status(registration)
+    return {"doi_status":doi_status,"article_version":article.article_version,"source_article_id":article.source_article_id,"doi_metadata": article.doi_metadata or {}, "doi": article.doi, "doi_url": "https://doi.org/"+article.doi if article.doi else None, "status": article.status, "submitter_name": article.submitter_name, "submitter_email": article.submitter_email, "notification_sent": article.notification_sent, "journal_name": journal_name if journal_name is not None else db.get(EditorJournal, article.journal_id).name, "created_at": article.created_at, "id": article.id, "journal_id": article.journal_id, "title": article.title, "authors": article.authors,
             "how_to_cite": article.how_to_cite, "abstract": article.abstract, "is_published": article.is_published, "volume_id": article.issue_id,
             "volume_title": volume.title if volume else None, "has_pdf": article.pdf_size > 0, "pdf_size": article.pdf_size}
 
@@ -301,3 +306,40 @@ def delete_volume(volume_id: int, journal_id: int = Query(gt=0), editor: Editor 
     db.delete(volume)
     journal.updated_at = now()
     db.commit()
+
+
+class ArticleStatusUpdate(BaseModel):
+    status: Literal["Published","UnPublished"]
+    model_config=ConfigDict(extra="forbid")
+
+@router.get("/articles/{article_id}",response_model=ArticleOutput)
+def article_detail(article_id:int,editor:Editor=Depends(editor_account),db:DBSession=Depends(get_db)):
+    article=db.scalar(select(JournalArticle).join(EditorJournal,EditorJournal.id==JournalArticle.journal_id).where(JournalArticle.id==article_id,EditorJournal.editor_id==editor.id))
+    if not article: raise HTTPException(404,"Article not found")
+    return article_output(db,article)
+
+@router.get("/volumes/{volume_id}",response_model=VolumeOutput)
+def volume_detail(volume_id:int,editor:Editor=Depends(editor_account),db:DBSession=Depends(get_db)):
+    volume=db.scalar(select(JournalIssue).join(EditorJournal,EditorJournal.id==JournalIssue.journal_id).where(JournalIssue.id==volume_id,EditorJournal.editor_id==editor.id))
+    if not volume: raise HTTPException(404,"Volume not found")
+    return volume_output(db,volume)
+
+@router.patch("/articles/{article_id}/status",response_model=ArticleOutput)
+def article_status(article_id:int,data:ArticleStatusUpdate,editor:Editor=Depends(editor_account),db:DBSession=Depends(get_db)):
+    article=db.scalar(select(JournalArticle).join(EditorJournal,EditorJournal.id==JournalArticle.journal_id).where(JournalArticle.id==article_id,EditorJournal.editor_id==editor.id))
+    if not article: raise HTTPException(404,"Article not found")
+    journal=own_journal(db,editor.id,article.journal_id)
+    from app.doi_service import ACTIVE,event
+    article=db.scalar(select(JournalArticle).where(JournalArticle.id==article_id).with_for_update().execution_options(populate_existing=True))
+    pending=db.scalars(select(ArticleDoiRequest).where(ArticleDoiRequest.article_id==article.id)).all()
+    if any(row.manual_check or row.lease_until and row.lease_until.replace(tzinfo=None)>now().replace(tzinfo=None) or row.status in {*ACTIVE,"UNCERTAIN"} or row.status in {"FAILED","INVALIDATED"} and row.checkpoint in {"PUBLISHING","VERIFYING","ZENODO_PUBLISHED","CORRECTION_PUBLISHING","CORRECTION_VERIFYING"} for row in pending):
+        raise HTTPException(409,"Wait until the DOI operation has completed before changing article visibility")
+    if data.status=="Published" and not article.pdf_size: raise HTTPException(422,"Add a PDF before publishing this article")
+    if article.status!=data.status:
+        article.status=data.status;article.is_published=data.status=="Published";article.updated_at=now();journal.updated_at=now()
+        for row in pending:
+            if row.status in {"REQUESTED","READY_TO_PUBLISH"}:
+                event(row,"INVALIDATED","ARTICLE_STATUS_CHANGED","Article publication status changed. Prepare and review it again.")
+                row.publish_approved_by=None;row.next_check_at=None
+        db.commit()
+    return article_output(db,article)

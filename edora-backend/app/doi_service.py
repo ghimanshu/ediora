@@ -91,7 +91,7 @@ def create_request(db,article,account):
     body=f'DOI registration requested for "{article.title}" in {journal.name}. Reference #{row.id}.'
     notify_admins(db,"DOI registration requested",body,"/admin/doi-requests")
     notify(db,owner,"DOI request received",body,"/dashboard/articles")
-    queue_mail(db,[owner.email,*db.scalars(select(Editor.email).where(Editor.role=="super_admin",Editor.is_active.is_(True))).all()],"DOI registration requested",body)
+    queue_mail(db,db.scalars(select(Editor.email).where(Editor.role=="super_admin",Editor.is_active.is_(True))).all(),"DOI registration requested",body)
     db.commit()
     return row
 

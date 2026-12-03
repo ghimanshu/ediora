@@ -385,3 +385,13 @@ A 403 during `POST /api/deposit/depositions` means draft creation was denied bef
 Admin DOI Requests opens the paginated queue at `/admin/doi-requests`, with request numbers linking to `/admin/doi-requests/{id}`. The top-right New request link opens `/admin/doi-requests/new`; successful creation redirects to its workspace. Connection is no longer a navigation tab. Workspace section tabs retain review, metadata, corrections and audit/history access.
 
 `GET /api/v1/admin/doi-requests/{id}` returns the individual request plus `current_environment` and `configured` for workspace controls. It is admin-only, returns 404 for unknown requests, and remains readable during active worker leases. The frontend calls it through `/api/admin/doi-requests/{id}`; direct page refresh does not rely on the queue page or its filters.
+
+
+### Editor publication management updates
+
+- `GET /api/v1/editor/articles/{id}` and `GET /api/v1/editor/volumes/{id}` return owner-scoped details for the standalone edit pages. Unknown or other-editor records return 404.
+- `PATCH /api/v1/editor/articles/{id}/status` accepts only `{"status":"Published"}` or `{"status":"UnPublished"}`. The authenticated internal gateway binds the editor code; ownership is enforced. Publishing requires a PDF. Completed DOI identity/PDF bytes are preserved when changing local visibility; active/unresolved DOI work blocks status changes. Changing a prepared article's publication state invalidates preparation and requires fresh review.
+- Article list/detail responses include human-readable `doi_status` alongside the existing production `doi_url`. Existing registered DOI links remain available even if the current test environment differs.
+- Editor DOI emails are limited to successful production registration (`DOI registered`). Requests, preparation reviews, sandbox completion and metadata-correction workflow emails go to admins. In-app status notifications remain available to editors. Previously queued non-registration DOI emails for editors are cancelled before delivery. Account verification and other non-DOI email flows are unchanged.
+
+Frontend pages: `/dashboard/articles/{id}/edit`, `/dashboard/volumes/new`, `/dashboard/volumes/{id}/edit`. Volume editors use Basic Info and Articles tabs with journal-scoped selection. All reads/writes continue through frontend internal `/api` routes. No database migration is needed for these changes.

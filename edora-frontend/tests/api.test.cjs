@@ -413,3 +413,16 @@ test("DOI request workspace loads a single request through the internal API", as
   assert.equal(result.status,200);assert.ok(forwarded.url.endsWith(path));
   assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
 });
+
+
+test("editor article and volume edit pages load details and switch publication through internal routes", async () => {
+  let forwarded;
+  const proxy=loadModule("src/app/api/[...path]/route.ts",async (url,options)=>{forwarded={url,options};return Response.json({id:8,status:'Published'});});
+  for(const path of ['editor/articles/8','editor/volumes/9']) {
+    const result=await proxy.GET(testRequest(`http://localhost:3000/api/${path}`,{headers:{cookie:'edora_session=test-session'}}),context(path));
+    assert.equal(result.status,200);assert.ok(forwarded.url.endsWith(path));assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
+  }
+  const origin=process.env.APP_ORIGIN ?? 'http://localhost:3000';const path='editor/articles/8/status';
+  const result=await proxy.PATCH(testRequest(`${origin}/api/${path}`,{method:'PATCH',headers:{origin,'content-type':'application/json'},body:JSON.stringify({status:'Published'})}),context(path));
+  assert.equal(result.status,200);assert.equal(forwarded.options.headers['X-Editor-Code'],'ab12cd34');
+});
