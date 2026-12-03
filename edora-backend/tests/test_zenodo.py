@@ -473,3 +473,17 @@ def test_bucket_upload_uses_octet_stream_and_preserves_pdf_response(client,prepa
     assert upload["details"]["content_type"]=="application/octet-stream" and upload["details"]["http_status"]==201
     response=client.get(f"/api/v1/admin/doi-requests/{request_id}/pdf",headers=prepared[1])
     assert response.headers["content-type"]=="application/pdf"
+
+
+def test_admin_request_workspace_loads_directly_with_active_lease(client,prepared):
+    editor,admin,journal,article,body=prepared
+    request_id=client.post(f'/api/v1/editor/articles/{article["id"]}/doi-request',headers=editor,json={}).json()["id"]
+    with SessionLocal() as db:
+        row=db.get(ArticleDoiRequest,request_id);row.lease_until=datetime.now(timezone.utc)+timedelta(minutes=5);db.commit()
+    response=client.get(f'/api/v1/admin/doi-requests/{request_id}',headers=admin)
+    assert response.status_code==200,response.text
+    data=response.json()
+    assert data["id"]==request_id and data["article_title"]==article["title"] and data["current_environment"]=="sandbox"
+    assert data["configured"] is True and "test-zenodo-token" not in response.text
+    assert client.get(f'/api/v1/admin/doi-requests/{request_id}',headers=editor).status_code==403
+    assert client.get('/api/v1/admin/doi-requests/9999999',headers=admin).status_code==404

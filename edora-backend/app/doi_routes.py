@@ -206,3 +206,10 @@ def activities(request_id:int,offset:int=Query(0,ge=0),limit:int=Query(20,ge=1,l
     entries=db.scalars(select(DoiActivity).where(*filters).order_by(DoiActivity.id.desc()).offset(offset).limit(limit)).all()
     return {"article_id":row.article_id,"total":db.scalar(select(func.count()).select_from(DoiActivity).where(*filters)),
         "items":[{"id":entry.id,"request_id":entry.request_id,"article_id":entry.article_id,"actor_id":entry.actor_id,"operation":entry.operation,"correlation_id":entry.correlation_id,"details":entry.details,"created_at":entry.created_at} for entry in entries]}
+
+
+@router.get("/admin/doi-requests/{request_id}")
+def request_detail(request_id:int,admin:Editor=Depends(current_admin),db:DBSession=Depends(get_db)):
+    row=db.get(ArticleDoiRequest,request_id)
+    if not row: raise HTTPException(404,"DOI request not found")
+    return {**admin_output(db,row),"current_environment":settings.zenodo_environment,"configured":bool(settings.zenodo_token.get_secret_value())}

@@ -403,3 +403,13 @@ test("DOI article activity traces use an authenticated internal read route", asy
   assert.ok(forwarded.url.endsWith(path+'?offset=20&limit=20'));
   assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
 });
+
+
+test("DOI request workspace loads a single request through the internal API", async () => {
+  let forwarded;
+  const proxy=loadModule("src/app/api/[...path]/route.ts",async (url,options)=>{forwarded={url,options};return Response.json({id:3});});
+  const path='admin/doi-requests/3';
+  const result=await proxy.GET(testRequest(`http://localhost:3000/api/${path}`,{headers:{cookie:'edora_session=test-session'}}),context(path));
+  assert.equal(result.status,200);assert.ok(forwarded.url.endsWith(path));
+  assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
+});

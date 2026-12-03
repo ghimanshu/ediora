@@ -378,3 +378,10 @@ The `doi_activities` table records admin actions and actor IDs, status changes, 
 Migration 0028 imports historical stage/method/status events. Earlier full HTTP bodies/timing that were not stored cannot be reconstructed. Future response bodies are retained per operation instead of overwriting the only copy.
 
 A 403 during `POST /api/deposit/depositions` means draft creation was denied before any draft ID was returned. Check a token from the matching Zenodo environment, `deposit:write` for creation and `deposit:actions` for publication, verified account state and any account restrictions. Do not blindly retry or claim that a particular scope is missing solely from the generic provider response.
+
+
+### DOI request page navigation
+
+Admin DOI Requests opens the paginated queue at `/admin/doi-requests`, with request numbers linking to `/admin/doi-requests/{id}`. The top-right New request link opens `/admin/doi-requests/new`; successful creation redirects to its workspace. Connection is no longer a navigation tab. Workspace section tabs retain review, metadata, corrections and audit/history access.
+
+`GET /api/v1/admin/doi-requests/{id}` returns the individual request plus `current_environment` and `configured` for workspace controls. It is admin-only, returns 404 for unknown requests, and remains readable during active worker leases. The frontend calls it through `/api/admin/doi-requests/{id}`; direct page refresh does not rely on the queue page or its filters.
