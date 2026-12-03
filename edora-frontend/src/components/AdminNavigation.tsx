@@ -7,6 +7,7 @@ const groups = [
     { href: "/admin/notifications", title: "Notifications", detail: "System messages & updates", icon: "notifications" },
     { href: "/admin", title: "Users", detail: "Manage users", icon: "users" },
     { href: "/admin/templates", title: "Templates", detail: "Manage website templates", icon: "templates" },
+    { href: "/admin/doi-requests", title: "DOI Requests", detail: "Zenodo registration queue", icon: "pages" },
     { href: "/admin/pages", title: "Pages", detail: "Manage web pages", icon: "pages" },
   ] },
   { title: "Editor", items: [

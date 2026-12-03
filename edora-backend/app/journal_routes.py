@@ -194,6 +194,8 @@ def update_journal_page(page_id: int, data: PageInput, editor: Editor = Depends(
 @router.patch("/journal/status", response_model=JournalOutput)
 def update_journal_status(data: JournalStatusUpdate, editor: Editor = Depends(editor_account), db: DBSession = Depends(get_db), journal_id: int | None = Query(None, gt=0)):
     journal = own_journal(db, editor.id, journal_id)
+    from app.doi_service import protect_related_publication
+    protect_related_publication(db,journal.id)
     journal.status = data.status
     journal.updated_at = now()
     db.commit()
@@ -210,6 +212,9 @@ def update_journal_info(data: JournalInfo, editor: Editor = Depends(editor_accou
 @router.delete("/journal", status_code=204)
 def delete_journal(journal_id: int = Query(gt=0), editor: Editor = Depends(editor_account), db: DBSession = Depends(get_db)):
     journal = own_journal(db, editor.id, journal_id)
+    from app.models import ArticleDoiRequest
+    if db.scalar(select(ArticleDoiRequest.id).join(JournalArticle,JournalArticle.id==ArticleDoiRequest.article_id).where(JournalArticle.journal_id==journal.id)):
+        raise HTTPException(409,"Preserve this journal: it has DOI request history")
     db.execute(delete(JournalDeployment).where(JournalDeployment.journal_id == journal.id))
     db.execute(delete(SubmissionCaptcha).where(SubmissionCaptcha.journal_id == journal.id))
     db.execute(delete(ManuscriptSubmission).where(ManuscriptSubmission.journal_id == journal.id))

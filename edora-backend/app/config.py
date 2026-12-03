@@ -1,6 +1,18 @@
+from typing import Literal
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
+    zenodo_user_agent: str = "EdoraDOI/2.0"
+    zenodo_verify_resolver: bool = False
+    zenodo_max_backoff_seconds: int = Field(default=3600,ge=60,le=86400)
+    zenodo_token: SecretStr = SecretStr("")
+    zenodo_environment: Literal["production", "sandbox"] = "production"
+    zenodo_poll_interval_seconds: int = Field(default=120,ge=15,le=86400)
+    zenodo_worker_tick_seconds: int = Field(default=5,ge=1,le=60)
+    zenodo_http_timeout_seconds: int = Field(default=45,ge=5,le=120)
+    zenodo_max_retries: int = Field(default=8,ge=1,le=50)
+
     internal_api_key: str = ""
     super_admin_email: str = ""
     super_admin_password: str = ""

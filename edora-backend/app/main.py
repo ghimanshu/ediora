@@ -51,3 +51,6 @@ app.include_router(deployment_router)
 
 from app.notification_routes import router as notification_router
 app.include_router(notification_router)
+
+from app.doi_routes import router as doi_router
+app.include_router(doi_router)

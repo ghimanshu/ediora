@@ -176,6 +176,9 @@ def update_user(user_id: int, data: AdminUserUpdate, admin: Editor = Depends(cur
 def delete_user(user_id: int, admin: Editor = Depends(current_admin), db: DBSession = Depends(get_db)):
     editor = managed_user(db, user_id)
     journal_ids = select(EditorJournal.id).where(EditorJournal.editor_id == user_id)
+    from app.models import ArticleDoiRequest
+    if db.scalar(select(ArticleDoiRequest.id).join(JournalArticle,JournalArticle.id==ArticleDoiRequest.article_id).where(JournalArticle.journal_id.in_(journal_ids))):
+        raise HTTPException(409,"Preserve this editor: their journals have DOI request history")
     issue_ids = select(JournalIssue.id).where(JournalIssue.journal_id.in_(journal_ids))
     db.execute(delete(JournalArticle).where(JournalArticle.journal_id.in_(journal_ids)))
     db.execute(delete(JournalIssue).where(JournalIssue.journal_id.in_(journal_ids)))

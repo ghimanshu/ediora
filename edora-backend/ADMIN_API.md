@@ -299,3 +299,82 @@ Current coverage: registration/resend/email-change verification, contact request
 - `PATCH /api/v1/notifications/read-all`: mark the account's notifications read, returning 204.
 
 Both portals call internal `/api/notifications` routes. Writes require the normal session token, matching editor code and gateway key. No public read access or browser-to-backend requests are added. Menu unread counts refresh every 30 seconds, on navigation, visibility changes and read-status changes.
+
+## Zenodo DOI registration (migrations 0025-0027)
+
+Browser requests always use frontend `/api`; its authenticated proxy forwards to backend `/api/v1`. Admin writes require the admin session, matching account editor code and internal gateway key. Provider credentials never reach the browser. Public article feeds expose only production publication fields.
+
+### Editor and admin workflow
+
+- `GET|POST /editor/articles/{id}/doi-request`: owner-only status/request. Editors fill ordered creators matching the article authors, license, consent, abstract, date, final PDF and publication/volume prerequisites first. Duplicate requests return 409.
+- `POST /editor/articles/{id}/new-version`: creates one unpublished successor with no PDF, no DOI and renewed permission required. Upload the revised manuscript and publish it before requesting registration. Prior article/registration remains unchanged.
+- `GET /admin/doi-articles?search=&offset=0&limit=30`: eligible-article picker; `POST /admin/doi-articles/{id}/request` creates a request.
+- `GET /admin/doi-requests?status=&offset=0&limit=30`: admin queue, checkpoints, metadata, sanitized provider response, complete operation history and preparation/approval/verification audit. Technical diagnostics are admin-only.
+- `POST /admin/doi-requests/{id}/prepare` with `{"confirm_publish":true}`: **preparation only**. The legacy `/initiate` alias now has the same preparation-only behavior. Refreshes the saved snapshot and reuses a known unpublished draft. Stops at READY_TO_PUBLISH.
+- `GET /admin/doi-requests/{id}/pdf`: stored prepared PDF (source PDF before preparation); `?source=true` explicitly returns the original upload. Admin-only, inline, no-store.
+- `POST /admin/doi-requests/{id}/publish` with `{"confirm_publish":true,"prepared_sha256":"<64 hex>","source_fingerprint":"<64 hex>"}`: separately approve the exact reviewed version. Wrong hashes, changed publication metadata or absent preparation return 409. The worker verifies local/remote checksums before the publication POST.
+- `POST /admin/doi-requests/{id}/check`: queued provider GETs only; never create/upload/publish. A running lease returns 409. Reverification preserves an existing completed DOI.
+- `POST /admin/doi-requests/{id}/retry`: retry failed work without losing lifetime attempt/history information. Refreshes prepublication content; verification failures retain the published record and resume verification. Correcting a failed article invalidates it; use prepare again.
+- `POST /admin/doi-requests/{id}/reconcile` with `{"deposition_id":123}`: recover an existing draft after ambiguity; tracking marker, metadata, file and provider-host checks guard subsequent operations. Never blindly retry unknown draft creation.
+- `POST /admin/doi-requests/{id}/correct`: admin-approved metadata correction on a verified record. Body: `confirm_publish`, `title`, `abstract`, `metadata` (existing article DOI metadata schema), and a 10-1000 character `reason`. Uses edit/update/publish and verifies the same DOI/file; prior and proposed metadata plus actor/reason remain audited. Manuscript changes use the explicit new-version flow.
+
+Prefixes above are relative to `/api/v1`. Creation responses are 201, queued operations 202. Errors include 401/403 authorization, 409 conflicts/leases and 422 invalid publication data. The internal frontend proxy allowlists each operation and never forwards the Zenodo token.
+
+### Persistence, stages and recovery
+
+`article_doi_requests` retains original and prepared PDFs, SHA-256 values, provider/agency/environment/article version, source fingerprint, DOI reservation, returned published identities/URLs, file details, sanitized JSONB audit data, preparation/publication actors and timestamps, last successful checkpoint, lifetime attempts, consecutive failures, next check and fenced expiring lease. Unique version/environment constraints prevent duplicate primary registrations across providers. No database transaction spans a provider request. Each provider call renews/checks its lease and durable intent precedes non-idempotent actions.
+
+`REQUESTED -> QUEUED -> CREATING -> CREATED -> DOI_RESERVED -> UPLOADING -> READY_TO_PUBLISH` pauses for admin review. Approval continues `PUBLISH_QUEUED -> PUBLISHING -> VERIFYING -> ZENODO_PUBLISHED -> REGISTERED` (or SANDBOX_COMPLETE). FAILED and UNCERTAIN preserve the checkpoint. INVALIDATED requires fresh preparation. Corrections have separate queued/editing/metadata/publishing/verifying stages. A version uses the provider's newversion action and exact returned latest-draft URL instead of a second unrelated deposit.
+
+429/5xx/network/propagation failures use bounded exponential backoff and Retry-After. Create ambiguity requires reconciliation; publish ambiguity resumes authenticated reads. Public-record 404 after confirmed publication is transient until the retry bound. `submitted=true` with `state=error` cannot complete. Source/prepared checksum mismatch stops publication. Token scopes and license errors retain sanitized provider field diagnostics.
+
+`doi_email_outbox` provides at-least-once DOI email delivery with retry; every queued DOI email has a corresponding unread notification. Worker retries SMTP independently of DOI registration. Duplicate email delivery is possible after an SMTP success followed by a local acknowledgement failure.
+
+### Configuration and rollout
+
+Compose loads backend `.env` and ignored frontend `.env.local` on API/worker only. Retain the existing private ZENODO_TOKEN. Production secrets should be injected by the deployment secret manager.
+
+```dotenv
+ZENODO_TOKEN=<private-token>
+ZENODO_ENVIRONMENT=production
+ZENODO_POLL_INTERVAL_SECONDS=120
+ZENODO_WORKER_TICK_SECONDS=5
+ZENODO_HTTP_TIMEOUT_SECONDS=45
+ZENODO_MAX_RETRIES=8
+ZENODO_MAX_BACKOFF_SECONDS=3600
+ZENODO_USER_AGENT=EdoraDOI/2.0
+ZENODO_VERIFY_RESOLVER=false
+```
+
+Environment selects a fixed HTTPS provider origin; arbitrary hosts, credential-bearing queries and redirects are rejected. Use a different sandbox account/token for sandbox mode. API verification is the default (`verification_method=zenodo_api`), respecting the requested Zenodo-only policy. Optional production resolver verification records `resolver_and_zenodo`; it sends no bearer token to doi.org and verifies the returned target host. Sandbox results never attach a production DOI.
+
+```powershell
+docker compose stop doi-worker
+docker compose build api doi-worker
+docker compose run --rm --no-deps api alembic upgrade head
+docker compose up -d api doi-worker
+```
+
+Migrations 0026/0027 extend existing data without deleting research records. Older unfinished operations are marked INVALIDATED for explicit review before continuing. Recreate services after environment changes. Starting the worker alone never registers a DOI without a queued, admin-approved operation.
+
+### Verification
+
+Automated tests mock provider responses and cover prepare/review/publish, checksum/metadata changes, authorization, error states, delayed verification, throttling, same-record corrections and linked versions. Opt-in PostgreSQL tests use disposable randomly named databases for concurrent workers and a commit failure after provider publication. They never clean the application database.
+
+```powershell
+docker compose run --rm --no-deps api python -m pytest -q
+docker compose run --rm --no-deps -e DOI_TEST_POSTGRES_URL=postgresql://edora:edora@db:5432/postgres api python -m pytest tests/test_zenodo_postgres.py -q
+```
+
+No live account has been validated by these tests. Perform an authorised sandbox acceptance before production publishing. See frontend `doi_zenodo.md` for operator steps and the [official provider reference](https://developers.zenodo.org/) for scopes and API semantics.
+
+
+### Article Zenodo activity traces (migration 0028)
+
+`GET /api/v1/admin/doi-requests/{id}/activities?offset=0&limit=20` returns the article's persistent activity log across its DOI requests/environments. Limit is 1-100. Only super admins can read this route; frontend access uses `/api/admin/doi-requests/{id}/activities`. The request workspace's Activity & audit tab displays and refreshes paginated entries.
+
+The `doi_activities` table records admin actions and actor IDs, status changes, worker interruptions, and HTTP start/response pairs with correlation IDs, stage, attempt, host, method/path, sanitized metadata, HTTP status, duration, relevant response headers and response body. PDF operations store byte counts/checksums rather than binary content. Network failures have a request trace plus a failure response. Tokens, credentials, cookies, lease identifiers and query URLs are excluded. No edit/delete API is provided for audit records. Access is admin-only because article metadata and provider diagnostics can be sensitive.
+
+Migration 0028 imports historical stage/method/status events. Earlier full HTTP bodies/timing that were not stored cannot be reconstructed. Future response bodies are retained per operation instead of overwriting the only copy.
+
+A 403 during `POST /api/deposit/depositions` means draft creation was denied before any draft ID was returned. Check a token from the matching Zenodo environment, `deposit:write` for creation and `deposit:actions` for publication, verified account state and any account restrictions. Do not blindly retry or claim that a particular scope is missing solely from the generic provider response.

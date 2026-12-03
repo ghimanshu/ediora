@@ -14,7 +14,7 @@ from alembic.config import Config
 from alembic import command
 from app.main import app
 from app.database import SessionLocal
-from app.models import Editor, Verification, Session, Contact, WebsiteTemplateSelection, WebPage, EditorJournal, EditorJournalPage, JournalDeployment, Notification, JournalIssue, JournalArticle, ManuscriptSubmission, SubmissionCaptcha
+from app.models import DoiActivity, DoiEmailOutbox, ArticleDoiRequest, Editor, Verification, Session, Contact, WebsiteTemplateSelection, WebPage, EditorJournal, EditorJournalPage, JournalDeployment, Notification, JournalIssue, JournalArticle, ManuscriptSubmission, SubmissionCaptcha
 from app import routes
 from app.security import digest
 
@@ -24,7 +24,7 @@ def setup(monkeypatch):
     monkeypatch.setattr(settings,"internal_api_key","test-internal-key")
     command.upgrade(Config('alembic.ini'), 'head')
     with SessionLocal() as db:
-        for model in (Notification, JournalDeployment, SubmissionCaptcha, ManuscriptSubmission, JournalArticle, JournalIssue, EditorJournalPage, EditorJournal, WebPage, WebsiteTemplateSelection, Session, Verification, Contact, Editor):
+        for model in (DoiActivity, DoiEmailOutbox, ArticleDoiRequest, Notification, JournalDeployment, SubmissionCaptcha, ManuscriptSubmission, JournalArticle, JournalIssue, EditorJournalPage, EditorJournal, WebPage, WebsiteTemplateSelection, Session, Verification, Contact, Editor):
             db.execute(delete(model))
         db.commit()
     messages = []

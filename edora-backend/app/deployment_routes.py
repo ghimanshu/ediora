@@ -51,7 +51,8 @@ def frozen_zip(db,journal,pages,editor):
                     link=f"articles/{record.id}.pdf"
                     extra[link]=record.pdf_content
                 pdf=f'<a href="{escape(link,quote=True)}" target="_blank" rel="noopener noreferrer">PDF</a>' if link else ""
-                articles.append('<article class="journal-article-row"><div><h3>'+escape(article["title"])+ '</h3><p>'+escape(", ".join(article["authors"]))+'</p><p>'+escape(article["how_to_cite"] or "")+'</p></div>'+pdf+'</article>')
+                doi_link=('<p><a href="'+escape(article['doi_url'],quote=True)+'">'+escape(article['doi_url'])+'</a></p>') if article.get('doi_url') else ''
+                articles.append('<article class="journal-article-row"><div><h3>'+escape(article["title"])+ '</h3><p>'+escape(", ".join(article["authors"]))+'</p><p>'+escape(article["how_to_cite"] or "")+'</p>'+doi_link+'</div>'+pdf+'</article>')
             blocks.append('<section><h2>'+escape(issue["title"])+ ' <small>Vol. '+escape(issue["volume"])+ ' No. '+escape(issue["number"])+ '</small></h2><h3>Articles</h3>'+"".join(articles)+'</section>')
         return "".join(blocks) or '<p>No published volumes available in this version.</p>'
     feeds={"current":feed([current] if current else []),"archives":feed(archived)}

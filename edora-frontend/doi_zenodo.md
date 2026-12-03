@@ -1,6 +1,48 @@
 # Register an Article DOI through Zenodo APIs
 
-Reviewed: **1 December 2026**. Documentation only: no application changes, account creation, API deposits or publication have been performed.
+Implementation reviewed: **3 December 2026**. No live Zenodo deposit or DOI was created during implementation. Provider calls were tested using mocked HTTP responses, including PostgreSQL concurrency and crash recovery.
+
+## Implemented end-to-end workflow
+
+1. **Editor -> Manage articles -> Edit article:** upload the final PDF; save the abstract, publication date, authorised license ID, ordered creators, optional affiliations/ORCIDs, keywords and pages. Confirm deposit permission and consent to the DOI citation sheet. Publish the journal/article and assign a Published or Archived volume with an effective publication date.
+2. Save the article, reopen it and select **Request DOI**. The editor and admins receive unread notifications and queued emails. The editor sees progress and can refresh it; the open screen also refreshes automatically.
+3. **Admin -> Management -> DOI Requests:** review the request and source PDF. Admins may also create a request for an eligible saved article.
+4. Select **Prepare DOI & PDF**. The durable worker validates the saved article, creates/reuses its Zenodo draft, saves the returned draft/bucket, reserves an inactive DOI, appends a citation sheet to the original manuscript and uploads that exact generated PDF. The original upload and prepared bytes/checksums remain stored separately.
+5. Preparation stops at **READY_TO_PUBLISH**. Review **Review prepared PDF**, authors, journal metadata, date, license and reserved DOI. Tick the review acknowledgement. A reservation is **not an active DOI**.
+6. Select **Publish article**, then confirm. Approval includes the prepared checksum and source fingerprint. The worker rechecks metadata and remote PDF bytes before publishing this exact version.
+7. The worker confirms `submitted=true` and `state=done`, saves the **ZENODO_PUBLISHED** checkpoint, then verifies the returned DOI, public record and deposited PDF through Zenodo APIs. It retains returned identifiers/URLs and does not infer a record ID from the draft ID.
+8. Production completion attaches the DOI and prepared PDF to the article, updates public feeds and new ZIP exports, and sends notifications/emails. Sandbox completion never attaches a sandbox DOI to the article. Existing deployment snapshots remain unchanged.
+
+**Recovery:** manual **Check Zenodo status** performs authenticated reads only. Delayed public-record availability, 429 and transient errors use bounded exponential backoff with Retry-After. Failed unpublished drafts can be prepared again with corrected saved metadata, reusing their draft. Ambiguous creation requires an admin to reconcile the existing draft ID. Publication ambiguity is checked against the same record rather than blindly repeating publication.
+
+**Changes after preparation:** an article edit invalidates the prepared version. Prepare and review it again. Active, unresolved and registered records cannot be silently overwritten. Related journal publication/volume changes are blocked while processing.
+
+**Corrections and versions:** admins can expand **Correct published metadata**, enter the reason and approved correction, then update the existing record without changing its DOI or PDF. The prior metadata and approval are audited. For a manuscript change, the editor selects **Create scholarly version** on the registered article, uploads a revised PDF and follows the same review process. The worker uses Zenodo's new-version action and returned latest-draft link. Prior records retain their own DOI and PDF. Provider/agency/version fields and database uniqueness prevent another primary DOI for the same version; a future Crossref adapter must retain existing Zenodo registrations.
+
+### Configuration and verification
+
+The existing `ZENODO_TOKEN` stays in ignored `.env.local` and is loaded only by the backend API/worker. Use a separate sandbox account/token when changing environments. Do not add `NEXT_PUBLIC_` to any provider credential.
+
+```dotenv
+ZENODO_ENVIRONMENT=production
+ZENODO_POLL_INTERVAL_SECONDS=120
+ZENODO_WORKER_TICK_SECONDS=5
+ZENODO_HTTP_TIMEOUT_SECONDS=45
+ZENODO_MAX_RETRIES=8
+ZENODO_MAX_BACKOFF_SECONDS=3600
+ZENODO_USER_AGENT=EdoraDOI/2.0
+ZENODO_VERIFY_RESOLVER=false
+```
+
+Set a deployment-specific user agent including your public contact URL/email. `ZENODO_VERIFY_RESOLVER=false` preserves the requested **Zenodo API-only** verification policy; the stored method is `zenodo_api`. Setting it to `true` also checks the production DOI resolver, without sending the account token there, and records `resolver_and_zenodo`. Sandbox identifiers are never resolver-verified as production DOIs. API verification is not a claim that the resolver has already propagated.
+
+Recreate API and worker after configuration changes. Apply migrations through **0027** before starting the updated worker. Schema upgrades pause older unfinished jobs for explicit review. Full contracts and rollout commands are in [ADMIN_API.md](../edora-backend/ADMIN_API.md).
+
+### Live acceptance still required
+
+No sandbox credentials were supplied for a live acceptance run. Before production use, run one authorised sandbox article through prepare, PDF review, publish and verification. Confirm the real account's license vocabulary, token scopes (`deposit:write`, `deposit:actions`), response shapes and file replacement/version behavior. Existing mocked and PostgreSQL tests do not establish live account acceptance. Do not use the production token for disposable tests.
+
+The API details below explain the provider protocol. Where older design guidance differs, the implemented workflow above and backend contract take precedence. Official reference: [Zenodo REST API](https://developers.zenodo.org/).
 
 ## 1. Scope and prerequisites
 
@@ -47,7 +89,7 @@ Source: [create deposition](https://developers.zenodo.org/#create).
 
 ## 4. Prepare and submit article metadata
 
-Create a local JSON document for the approved article. This is an illustrative payload, not real article data. Replace `<VALID_LICENSE_ID>` with the appropriate identifier from Zenodo's licence vocabulary (`GET <ORIGIN>/api/licenses`); do not assume the journal's free-text copyright field is a valid API licence identifier.
+Create a local JSON document for the approved article. This is an illustrative payload, not real article data. Replace `<VALID_LICENSE_ID>` with the appropriate identifier from Zenodo's licence vocabulary (`GET <ORIGIN>/api/vocabularies/licenses`); do not assume the journal's free-text copyright field is a valid API licence identifier.
 
 ```json
 {
@@ -103,7 +145,7 @@ If the exact article already has a DOI, preserve it by providing `metadata.doi` 
 PUT <links.bucket>/article.pdf
 Authorization: Bearer <ZENODO_TOKEN>
 User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)
-Content-Type: application/pdf
+Content-Type: application/octet-stream
 
 <raw bytes of the approved article.pdf>
 ```
@@ -117,7 +159,7 @@ curl --fail-with-body --silent --show-error \
   --request PUT "$BUCKET_URL/article.pdf" \
   --header "Authorization: Bearer $ZENODO_TOKEN" \
   --header "User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)" \
-  --header "Content-Type: application/pdf" \
+  --header "Content-Type: application/octet-stream" \
   --upload-file ./article.pdf
 ```
 

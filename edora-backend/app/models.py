@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 import secrets
 import string
 from sqlalchemy import String, DateTime, Boolean, ForeignKey, Text, JSON, UniqueConstraint, CheckConstraint, ForeignKeyConstraint, LargeBinary
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
 
@@ -122,6 +123,11 @@ class JournalIssue(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 class JournalArticle(Base):
+    article_version: Mapped[int] = mapped_column(default=1, server_default="1")
+    source_article_id: Mapped[int | None] = mapped_column(nullable=True,unique=True)
+    doi_metadata: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    doi: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True)
+    doi_record_url: Mapped[str] = mapped_column(String(500), default="", server_default="")
     __tablename__ = "journal_articles"
     __table_args__ = (
         ForeignKeyConstraint(["issue_id", "journal_id"], ["journal_issues.id", "journal_issues.journal_id"], name="fk_article_volume_journal"),
@@ -191,3 +197,79 @@ class Notification(Base):
     link: Mapped[str] = mapped_column(String(500), default="")
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ArticleDoiRequest(Base):
+    __tablename__ = "article_doi_requests"
+    __table_args__ = (UniqueConstraint("article_id", "article_version", "environment", name="uq_article_doi_primary_version"), UniqueConstraint("article_id", "article_version", "provider", "environment", name="uq_article_doi_provider_version"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("journal_articles.id"), index=True)
+    requested_by: Mapped[int] = mapped_column(ForeignKey("editors.id"))
+    environment: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(30), default="REQUESTED")
+    metadata_snapshot: Mapped[dict] = mapped_column(JSON().with_variant(JSONB,"postgresql"))
+    pdf_snapshot: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    pdf_sha256: Mapped[str] = mapped_column(String(64))
+    operation: Mapped[str] = mapped_column(String(30), default="registration", server_default="registration")
+    correction_payload: Mapped[dict] = mapped_column(JSON().with_variant(JSONB,"postgresql"), default=dict, server_default="{}")
+    parent_request_id: Mapped[int | None] = mapped_column(nullable=True)
+    provider: Mapped[str] = mapped_column(String(30), default="zenodo", server_default="zenodo")
+    registration_agency: Mapped[str] = mapped_column(String(30), default="datacite", server_default="datacite")
+    article_version: Mapped[int] = mapped_column(default=1, server_default="1")
+    source_fingerprint: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    reserved_doi: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    doi_url: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    record_id: Mapped[int | None] = mapped_column(nullable=True)
+    prepared_pdf: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True, nullable=True)
+    prepared_sha256: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    pdf_filename: Mapped[str] = mapped_column(String(200), default="article.pdf", server_default="article.pdf")
+    file_details: Mapped[dict] = mapped_column(JSON().with_variant(JSONB,"postgresql"), default=dict, server_default="{}")
+    provider_response: Mapped[dict] = mapped_column(JSON().with_variant(JSONB,"postgresql"), default=dict, server_default="{}")
+    prepared_by: Mapped[int | None] = mapped_column(ForeignKey("editors.id"), nullable=True)
+    publish_approved_by: Mapped[int | None] = mapped_column(ForeignKey("editors.id"), nullable=True)
+    prepared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    doi_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verification_method: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    checkpoint: Mapped[str] = mapped_column(String(30), default="REQUESTED", server_default="REQUESTED")
+    failures: Mapped[int] = mapped_column(default=0, server_default="0")
+    manual_check: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    tracking_key: Mapped[str] = mapped_column(String(64), unique=True)
+    deposition_id: Mapped[int | None] = mapped_column(nullable=True)
+    bucket_url: Mapped[str] = mapped_column(String(500), default="")
+    doi: Mapped[str] = mapped_column(String(255), default="")
+    record_url: Mapped[str] = mapped_column(String(500), default="")
+    last_http_status: Mapped[int | None] = mapped_column(nullable=True)
+    error_code: Mapped[str] = mapped_column(String(80), default="")
+    error_message: Mapped[str] = mapped_column(String(1000), default="")
+    attempts: Mapped[int] = mapped_column(default=0)
+    next_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lease_token: Mapped[str] = mapped_column(String(64), default="")
+    history: Mapped[list] = mapped_column(JSON().with_variant(JSONB,"postgresql"), default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class DoiEmailOutbox(Base):
+    __tablename__="doi_email_outbox"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recipient: Mapped[str] = mapped_column(String(254))
+    subject: Mapped[str] = mapped_column(String(300))
+    body: Mapped[str] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class DoiActivity(Base):
+    __tablename__="doi_activities"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    request_id: Mapped[int] = mapped_column(ForeignKey("article_doi_requests.id"),index=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("journal_articles.id"),index=True)
+    actor_id: Mapped[int | None] = mapped_column(nullable=True)
+    operation: Mapped[str] = mapped_column(String(80))
+    correlation_id: Mapped[str] = mapped_column(String(64),default="")
+    details: Mapped[dict] = mapped_column(JSON().with_variant(JSONB,"postgresql"),default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=now)

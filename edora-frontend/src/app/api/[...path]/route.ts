@@ -12,7 +12,14 @@ const allowed: Record<string, string> = {
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const path = (await context.params).path.join("/");
   const versionFile = /^admin\/deployments\/[1-9]\d*\/site\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/.test(path);
-  const methods = path === "notifications" ? ["GET"]
+  const methods = /^admin\/doi-requests\/[1-9]\d*\/activities$/.test(path) ? ["GET"]
+    : /^admin\/doi-requests\/[1-9]\d*\/pdf$/.test(path) ? ["GET"]
+    : /^editor\/articles\/[1-9]\d*\/new-version$/.test(path) ? ["POST"]
+    : /^editor\/articles\/[1-9]\d*\/doi-request$/.test(path) ? ["GET", "POST"]
+    : path === "admin/doi-articles" || path === "admin/doi-requests" ? ["GET"]
+    : /^admin\/doi-articles\/[1-9]\d*\/request$/.test(path) ? ["POST"]
+    : /^admin\/doi-requests\/[1-9]\d*\/(?:initiate|prepare|publish|check|retry|reconcile|correct)$/.test(path) ? ["POST"]
+    : path === "notifications" ? ["GET"]
     : /^notifications\/(?:read-all|[1-9]\d*)$/.test(path) ? ["PATCH"]
     : versionFile ? ["GET"]
     : path === "editor/journal/deployments" ? ["GET", "POST"]
@@ -71,7 +78,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     const upstream = await fetch(`${backend}/api/v1/${path}${request.nextUrl.search}`, {
       method: request.method, headers, body, cache: "no-store", signal: AbortSignal.timeout(20000),
     });
-    if (/^editor\/articles\/[1-9]\d*\/pdf$/.test(path) && upstream.ok) {
+    if ((/^editor\/articles\/[1-9]\d*\/pdf$/.test(path) || /^admin\/doi-requests\/[1-9]\d*\/pdf$/.test(path)) && upstream.ok) {
       if (!upstream.headers.get("content-type")?.startsWith("application/pdf")) return NextResponse.json({ detail: "Invalid PDF response" }, { status: 502 });
       return new NextResponse(upstream.body, { status: upstream.status, headers: {
         "Content-Type": "application/pdf", "Content-Disposition": upstream.headers.get("content-disposition") ?? 'attachment; filename="article.pdf"',

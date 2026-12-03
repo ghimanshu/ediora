@@ -374,3 +374,32 @@ test("notification inbox and read controls use internal authenticated routes", a
   assert.equal(forwarded.options.headers['X-Editor-Code'],'ab12cd34');
   assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
 });
+
+
+test("DOI requests and admin queue actions remain on authenticated internal routes", async () => {
+  const origin=process.env.APP_ORIGIN ?? "http://localhost:3000";
+  let forwarded;
+  const proxy=loadModule("src/app/api/[...path]/route.ts",async (url,options)=>{forwarded={url,options};return url.endsWith('/pdf') ? new Response('%PDF-test',{headers:{'content-type':'application/pdf'}}) : Response.json({id:3,status:'QUEUED'});});
+  for (const path of ['editor/articles/8/doi-request','admin/doi-articles/8/request','admin/doi-requests/3/initiate','admin/doi-requests/3/prepare','admin/doi-requests/3/publish','admin/doi-requests/3/correct','editor/articles/8/new-version','admin/doi-requests/3/check','admin/doi-requests/3/retry','admin/doi-requests/3/reconcile']) {
+    const result=await proxy.POST(testRequest(`${origin}/api/${path}`,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({confirm_publish:true})}),context(path));
+    assert.equal(result.status,200);
+    assert.ok(forwarded.url.endsWith(path));
+    assert.equal(forwarded.options.headers['X-Editor-Code'],'ab12cd34');
+    assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
+    assert.equal(forwarded.options.headers.ZENODO_TOKEN,undefined);
+  }
+  const pdf=await proxy.GET(testRequest(`${origin}/api/admin/doi-requests/3/pdf`,{headers:{cookie:'edora_session=test-session'}}),context('admin/doi-requests/3/pdf'));
+  assert.equal(pdf.headers.get('content-type'),'application/pdf');
+  assert.equal(await pdf.text(),'%PDF-test');
+});
+
+
+test("DOI article activity traces use an authenticated internal read route", async () => {
+  let forwarded;
+  const proxy=loadModule("src/app/api/[...path]/route.ts",async (url,options)=>{forwarded={url,options};return Response.json({items:[],total:0});});
+  const path='admin/doi-requests/3/activities';
+  const result=await proxy.GET(testRequest(`http://localhost:3000/api/${path}?offset=20&limit=20`,{headers:{cookie:"edora_session=test-session"}}),context(path));
+  assert.equal(result.status,200);
+  assert.ok(forwarded.url.endsWith(path+'?offset=20&limit=20'));
+  assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
+});

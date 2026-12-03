@@ -12,6 +12,7 @@ from app.models import Editor, EditorJournal, JournalIssue, JournalArticle
 router = APIRouter(prefix="/api/v1/public/journals")
 
 class ArticleOutput(BaseModel):
+    doi_url: str | None = None
     how_to_cite: str
     id: int
     title: str
@@ -69,7 +70,7 @@ def serialize_issues(db, issues):
             safe_url = None
         if article.pdf_size:
             safe_url = settings.frontend_url.rstrip("/") + "/api/journal/article-pdf?" + urlencode({"editor_code": owner.public_code, "journal_slug": owner_journal.slug, "article_id": article.id})
-        grouped[article.issue_id].append({"id": article.id, "title": article.title, "authors": article.authors,
+        grouped[article.issue_id].append({"doi_url":"https://doi.org/"+article.doi if article.doi else None,"id": article.id, "title": article.title, "authors": article.authors,
                                          "how_to_cite": article.how_to_cite, "abstract": article.abstract, "article_url": safe_url})
     return [{"id": issue.id, "title": issue.title, "volume": issue.volume, "number": issue.number,
              "published_at": issue.published_at, "articles": grouped[issue.id]} for issue in issues]

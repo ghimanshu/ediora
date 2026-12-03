@@ -48,6 +48,11 @@
       var authors = element("p", Array.isArray(article.authors) ? article.authors.join(", ") : "");
       authors.className = "journal-article-authors";
       info.appendChild(authors);
+      if (typeof article.doi_url === "string" && article.doi_url.indexOf("https://doi.org/") === 0) {
+        var doiLink = element("a", article.doi_url);
+        doiLink.href = article.doi_url; doiLink.target = "_blank"; doiLink.rel = "noopener noreferrer";
+        doiLink.className = "article-doi-link"; info.appendChild(doiLink);
+      }
       if (article.how_to_cite) {
         var citation = element("details"); citation.className = "article-citation";
         citation.appendChild(element("summary", "How to Cite"));

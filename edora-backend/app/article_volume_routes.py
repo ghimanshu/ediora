@@ -5,16 +5,18 @@ from datetime import datetime, date, time, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, AwareDatetime, field_validator, model_validator
-from sqlalchemy import select, delete, func
+from sqlalchemy import select, delete, func, or_, and_
 from sqlalchemy.orm import Session as DBSession
 from app.database import get_db
-from app.models import Editor, EditorJournal, JournalArticle, JournalIssue, now
+from app.doi_schemas import DoiMetadata
+from app.models import ArticleDoiRequest, Editor, EditorJournal, JournalArticle, JournalIssue, now
 from app.journal_routes import editor_account, own_journal
 
 router = APIRouter(prefix="/api/v1/editor")
 MAX_PDF_BYTES = 10 * 1024 * 1024
 
 class ArticleInput(BaseModel):
+    doi_metadata: DoiMetadata = Field(default_factory=DoiMetadata)
     how_to_cite: str = Field(default="", max_length=2000)
     volume_id: int | None = Field(default=None, gt=0, strict=True)
     status: Literal["Submitted", "Published", "UnPublished"] | None = None
@@ -33,6 +35,11 @@ class ArticleInput(BaseModel):
         return [name.strip() for name in names]
 
 class ArticleOutput(BaseModel):
+    article_version: int = 1
+    source_article_id: int | None = None
+    doi_metadata: DoiMetadata = Field(default_factory=DoiMetadata)
+    doi: str | None = None
+    doi_url: str | None = None
     how_to_cite: str
     status: Literal["Submitted", "Published", "UnPublished"]
     submitter_name: str
@@ -95,7 +102,7 @@ class VolumeOutput(BaseModel):
 
 def article_output(db, article, journal_name=None):
     volume = db.get(JournalIssue, article.issue_id) if article.issue_id else None
-    return {"status": article.status, "submitter_name": article.submitter_name, "submitter_email": article.submitter_email, "notification_sent": article.notification_sent, "journal_name": journal_name if journal_name is not None else db.get(EditorJournal, article.journal_id).name, "created_at": article.created_at, "id": article.id, "journal_id": article.journal_id, "title": article.title, "authors": article.authors,
+    return {"article_version":article.article_version,"source_article_id":article.source_article_id,"doi_metadata": article.doi_metadata or {}, "doi": article.doi, "doi_url": "https://doi.org/"+article.doi if article.doi else None, "status": article.status, "submitter_name": article.submitter_name, "submitter_email": article.submitter_email, "notification_sent": article.notification_sent, "journal_name": journal_name if journal_name is not None else db.get(EditorJournal, article.journal_id).name, "created_at": article.created_at, "id": article.id, "journal_id": article.journal_id, "title": article.title, "authors": article.authors,
             "how_to_cite": article.how_to_cite, "abstract": article.abstract, "is_published": article.is_published, "volume_id": article.issue_id,
             "volume_title": volume.title if volume else None, "has_pdf": article.pdf_size > 0, "pdf_size": article.pdf_size}
 
@@ -136,10 +143,12 @@ def set_article_data(article, data, creating=False):
     if status == "Published" and not article.pdf_size:
         raise HTTPException(422, "Add a PDF before publishing this article")
     excluded = {"pdf_base64", "status", "is_published", "volume_id"}
+    if "doi_metadata" not in data.model_fields_set:
+        excluded.add("doi_metadata")
     if "how_to_cite" not in data.model_fields_set:
         excluded.add("how_to_cite")
     for key, value in data.model_dump(exclude=excluded).items():
-        setattr(article, key, value)
+        setattr(article, key, data.doi_metadata.model_dump(mode="json") if key=="doi_metadata" else value)
     article.status = status
     article.is_published = status == "Published"
 
@@ -196,8 +205,15 @@ def create_article(data: ArticleInput, journal_id: int = Query(gt=0), editor: Ed
 def edit_article(article_id: int, data: ArticleInput, journal_id: int = Query(gt=0), editor: Editor = Depends(editor_account), db: DBSession = Depends(get_db)):
     journal = own_journal(db, editor.id, journal_id)
     article = find_article(db, journal.id, article_id)
+    from app.doi_service import ACTIVE
+    if article.doi or db.scalar(select(ArticleDoiRequest.id).where(ArticleDoiRequest.article_id==article.id,or_(ArticleDoiRequest.status.in_([*ACTIVE,"UNCERTAIN"]),and_(ArticleDoiRequest.status.in_(["FAILED","INVALIDATED"]),ArticleDoiRequest.checkpoint.in_(["PUBLISHING","VERIFYING","ZENODO_PUBLISHED","CORRECTION_PUBLISHING","CORRECTION_VERIFYING"]))))):
+        raise HTTPException(409,"Article is queued, unresolved, or DOI-registered. Resolve the DOI request before changing its approved content.")
     set_article_data(article, data)
     assign_article_volume(db, journal, article, data)
+    from app.doi_service import event
+    for request in db.scalars(select(ArticleDoiRequest).where(ArticleDoiRequest.article_id==article.id,ArticleDoiRequest.status.in_(["REQUESTED","READY_TO_PUBLISH","FAILED"]))):
+        event(request,"INVALIDATED","ARTICLE_CHANGED","The saved article changed. Prepare and review it again.")
+        request.next_check_at=None;request.publish_approved_by=None
     journal.updated_at = now()
     db.commit()
     return article_output(db, article)
@@ -205,7 +221,10 @@ def edit_article(article_id: int, data: ArticleInput, journal_id: int = Query(gt
 @router.delete("/articles/{article_id}", status_code=204)
 def delete_article(article_id: int, journal_id: int = Query(gt=0), editor: Editor = Depends(editor_account), db: DBSession = Depends(get_db)):
     journal = own_journal(db, editor.id, journal_id)
-    db.delete(find_article(db, journal.id, article_id))
+    from app.doi_service import protect_article
+    article=find_article(db,journal.id,article_id)
+    protect_article(db,article)
+    db.delete(article)
     journal.updated_at = now()
     db.commit()
 
@@ -234,6 +253,8 @@ def volumes(journal_id: int | None = Query(None, gt=0), date_from: date | None =
 
 
 def save_volume(db, journal, data, volume=None):
+    from app.doi_service import protect_related_publication
+    protect_related_publication(db,journal.id)
     selected = db.scalars(select(JournalArticle).where(JournalArticle.journal_id == journal.id, JournalArticle.id.in_(data.article_ids))).all()
     if len(selected) != len(data.article_ids):
         raise HTTPException(404, "One or more articles do not belong to this journal")
@@ -271,6 +292,8 @@ def edit_volume(volume_id: int, data: VolumeInput, journal_id: int = Query(gt=0)
 @router.delete("/volumes/{volume_id}", status_code=204)
 def delete_volume(volume_id: int, journal_id: int = Query(gt=0), editor: Editor = Depends(editor_account), db: DBSession = Depends(get_db)):
     journal = own_journal(db, editor.id, journal_id)
+    from app.doi_service import protect_related_publication
+    protect_related_publication(db,journal.id)
     volume = find_volume(db, journal.id, volume_id)
     for article in db.scalars(select(JournalArticle).where(JournalArticle.journal_id == journal.id, JournalArticle.issue_id == volume.id)).all():
         article.issue_id = None
