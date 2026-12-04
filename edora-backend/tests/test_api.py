@@ -1166,6 +1166,30 @@ def test_deployment_versions_require_publication_and_preserve_immutable_preview(
     assert [v['version'] for v in client.get(history,headers=admin).json()]==[2,1]
     assert client.get(history,headers=headers).status_code==403
     assert len(client.get(url,headers=headers).json())==2
+    status_url=f'/api/v1/admin/deployments/{first["id"]}/status'
+    assert client.patch(status_url,json={"status":"Deployed"}).status_code==401
+    assert client.patch(status_url,headers=headers,json={"status":"Deployed"}).status_code==403
+    assert client.patch(status_url,headers=admin,json={"status":"Requested"}).status_code==422
+    assert client.patch(status_url,headers=admin,json={"status":"Deployed","live_url":"javascript:alert(1)"}).status_code==422
+    assert client.get(url,headers=headers).json()[1]['status']=='Requested'
+    completed=client.patch(status_url,headers=admin,json={"status":"Deployed","live_url":"https://journal.example.com"})
+    assert completed.status_code==200,completed.text
+    assert completed.json()['status']=='Deployed' and completed.json()['deployed_at']
+    inbox=client.get('/api/v1/notifications',headers=headers).json()['items']
+    notices=[item for item in inbox if item['subject'].startswith('Journal deployed:')]
+    assert len(notices)==1 and not notices[0]['is_read']
+    assert 'deployed and live' in notices[0]['body'] and 'https://journal.example.com' in notices[0]['body']
+    duplicate=client.patch(status_url,headers=admin,json={"status":"Deployed"})
+    assert duplicate.json()['deployed_at']==completed.json()['deployed_at']
+    assert duplicate.json()['live_url']=='https://journal.example.com'
+    assert len([n for n in client.get('/api/v1/notifications',headers=headers).json()['items'] if n['subject'].startswith('Journal deployed:')])==1
+    assert client.get(url,headers=headers).json()[1]['status']=='Deployed'
+    assert client.get(url,headers=headers).json()[0]['status']=='Requested'
+    assert client.get(preview,headers=admin).content==original.content
+    with SessionLocal() as db:
+        from app.models import JournalDeployment
+        assert db.get(JournalDeployment,first['id']).deployed_by is not None
+
     assert client.get('/api/v1/admin/editor-journals',headers=admin).json()['items'][0]['deployment_requests']==2
 
 def test_notifications_are_unread_owner_scoped_and_survive_email_failures(client,setup,monkeypatch):

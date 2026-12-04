@@ -468,3 +468,12 @@ test("public article metadata proxy validates identity and forwards only scoped 
  assert.equal(result.status,200);assert.ok(called.url.endsWith("/public/journals/ab12cd34/research/articles/8"));assert.equal(called.options.headers.Authorization,undefined);assert.equal(result.headers.get("access-control-allow-origin"),"*");
  assert.equal((await handler(testRequest("https://portal.example.com/api/journal/article?editor_code=ab12cd34&journal_slug=research&article_id=-1"))).status,422);
 });
+
+
+test("admin deployment completion uses the authenticated internal PATCH route",async()=>{
+ let forwarded;const proxy=loadModule("src/app/api/[...path]/route.ts",async(url,options)=>{forwarded={url,options};return Response.json({id:4,status:'Deployed'});});
+ const origin=process.env.APP_ORIGIN ?? 'http://localhost:3000';const path='admin/deployments/4/status';
+ const result=await proxy.PATCH(testRequest(`${origin}/api/${path}`,{method:'PATCH',headers:{origin,'content-type':'application/json'},body:JSON.stringify({status:'Deployed',live_url:'https://journal.example.com'})}),context(path));
+ assert.equal(result.status,200);assert.ok(forwarded.url.endsWith(path));assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');assert.equal(forwarded.options.headers['X-Editor-Code'],'ab12cd34');
+ assert.deepEqual(JSON.parse(forwarded.options.body),{status:'Deployed',live_url:'https://journal.example.com'});
+});

@@ -1,5 +1,7 @@
 """Deployment requests are immutable snapshots, never an automatic deployment."""
 from datetime import datetime, timezone
+from typing import Literal
+from urllib.parse import urlsplit
 from html import escape
 from io import BytesIO
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -8,7 +10,7 @@ import mimetypes
 import re
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session as DBSession
 from app.database import get_db
@@ -32,7 +34,7 @@ class Confirmation(BaseModel):
 
 
 def summary(row):
-    return {"id":row.id,"version":row.version,"page_count":row.page_count,"requested_at":row.requested_at,"status":"Requested","preview_path":f"/api/admin/deployments/{row.id}/site/index.html"}
+    return {"id":row.id,"version":row.version,"page_count":row.page_count,"requested_at":row.requested_at,"status":row.status,"deployed_at":row.deployed_at.replace(tzinfo=timezone.utc) if row.deployed_at and row.deployed_at.tzinfo is None else row.deployed_at,"live_url":row.live_url,"preview_path":f"/api/admin/deployments/{row.id}/site/index.html"}
 
 def frozen_zip(db,journal,pages,editor):
     data=build_website_zip(journal,pages,editor.public_code,settings.frontend_url,editor.email)
@@ -141,3 +143,36 @@ def preview_version(deployment_id:int,file_path:str,admin:Editor=Depends(current
         payload=archive.read(file_path)
     content_type=mimetypes.guess_type(file_path)[0] or "application/octet-stream"
     return Response(payload,media_type=content_type,headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-same-origin allow-popups"})
+
+
+class DeploymentStatusUpdate(BaseModel):
+    status:Literal["Deployed"]
+    live_url:str=Field(default="",max_length=1000)
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+
+    @field_validator("live_url")
+    @classmethod
+    def valid_live_url(cls,value):
+        if not value: return value
+        try:
+            parsed=urlsplit(value)
+            if parsed.scheme not in {"http","https"} or not parsed.hostname or parsed.username or parsed.password: raise ValueError("Enter an HTTP or HTTPS website URL")
+            parsed.port
+        except ValueError: raise ValueError("Enter a valid HTTP or HTTPS website URL")
+        return value
+
+
+@router.patch("/admin/deployments/{deployment_id}/status")
+def mark_deployed(deployment_id:int,data:DeploymentStatusUpdate,admin:Editor=Depends(current_admin),db:DBSession=Depends(get_db)):
+    row=db.scalar(select(JournalDeployment).where(JournalDeployment.id==deployment_id).with_for_update())
+    if not row: raise HTTPException(404,"Deployment request not found")
+    # A repeated click must not send duplicate notifications or change the completion audit.
+    if row.status=="Deployed": return summary(row)
+    journal=db.get(EditorJournal,row.journal_id)
+    editor=db.get(Editor,journal.editor_id)
+    row.status="Deployed";row.deployed_at=now();row.deployed_by=admin.id;row.live_url=data.live_url
+    body=f"Your journal {journal.name} V{row.version} is deployed and live."
+    if row.live_url: body+=" Website: "+row.live_url
+    notify(db,editor,f"Journal deployed: {journal.name} V{row.version}",body,f"/dashboard/journal/{journal.id}")
+    db.commit()
+    return summary(row)

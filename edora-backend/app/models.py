@@ -191,7 +191,7 @@ class ManuscriptSubmission(Base):
 
 class JournalDeployment(Base):
     __tablename__ = "journal_deployments"
-    __table_args__ = (UniqueConstraint("journal_id", "version", name="uq_journal_deployment_version"),)
+    __table_args__ = (UniqueConstraint("journal_id", "version", name="uq_journal_deployment_version"), CheckConstraint("status IN ('Requested', 'Deployed')", name="ck_deployment_status"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     journal_id: Mapped[int] = mapped_column(ForeignKey("editor_journals.id", ondelete="CASCADE"), index=True)
     version: Mapped[int] = mapped_column()
@@ -199,6 +199,10 @@ class JournalDeployment(Base):
     snapshot: Mapped[dict] = mapped_column(JSON)
     website_zip: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    status: Mapped[str] = mapped_column(String(20), default="Requested", server_default="Requested")
+    deployed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deployed_by: Mapped[int | None] = mapped_column(ForeignKey("editors.id", ondelete="SET NULL"), nullable=True)
+    live_url: Mapped[str] = mapped_column(String(1000), default="", server_default="")
 
 
 class Notification(Base):

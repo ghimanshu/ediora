@@ -30,6 +30,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     : path === "notifications" ? ["GET"]
     : /^notifications\/(?:read-all|[1-9]\d*)$/.test(path) ? ["PATCH"]
     : versionFile ? ["GET"]
+    : /^admin\/deployments\/[1-9]\d*\/status$/.test(path) ? ["PATCH"]
     : path === "editor/journal/deployments" ? ["GET", "POST"]
     : /^admin\/editor-journals\/[1-9]\d*\/deployments$/.test(path) ? ["GET"]
     : /^admin\/users(?:\/[1-9]\d*)?$/.test(path)

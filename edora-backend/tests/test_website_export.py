@@ -56,7 +56,7 @@ def test_existing_current_and_archives_pages_are_exported_once():
     journal = SimpleNamespace(journal_info={}, slug="research", name="Research", template_layout=layout)
     pages = [SimpleNamespace(title=kind.title(), slug=kind, content_html=f"<p>Saved {kind}</p>") for kind in ("home", "current", "archives")]
     with ZipFile(BytesIO(build_website_zip(journal, pages, "1234abcd"))) as archive:
-        assert len([name for name in archive.namelist() if name.endswith(".html")]) == 4
+        assert len([name for name in archive.namelist() if name.endswith(".html")]) == 5
         assert "Saved current" in archive.read("research/current.html").decode()
         assert "No current issue yet" not in archive.read("research/current.html").decode()
 
@@ -71,7 +71,7 @@ def test_export_wires_live_current_and_archives_javascript():
         assert '"api_origin": "https://portal.example.com"' in config
         assert '"editor_code": "1234abcd"' in config and '"journal_slug": "journal"' in config
         runtime = archive.read("journal/assets/journal-feed.js").decode()
-        assert '/api/journal/' in runtime and 'credentials: "omit"' in runtime
+        assert '/api/journal/' in runtime and 'credentials:"omit"' in runtime.replace(' ', '')
         assert 'url.searchParams.set("editor_code"' in runtime and 'url.searchParams.set("journal_slug"' in runtime
         assert '.innerHTML' not in runtime
         assert "article.how_to_cite" in runtime and "How to Cite" in runtime
@@ -148,7 +148,7 @@ def test_all_exported_pages_load_cached_live_journal_information():
                 assert 'data-journal-editor-email' in html
         runtime=archive.read("metadata/assets/journal-info.js").decode()
         assert '/api/journal/info' in runtime and 'localStorage' in runtime
-        assert '.innerHTML' not in runtime and 'credentials: "omit"' in runtime
+        assert '.innerHTML' not in runtime and 'credentials:"omit"' in runtime.replace(' ', '')
 
 def test_editor_in_chief_header_only_on_home_with_live_update_hook():
     layout={"menu_position":"top","sections":[{"type":kind,"title":kind,"content":""} for kind in ("header","menu","content","footer")]}
