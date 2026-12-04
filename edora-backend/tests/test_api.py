@@ -14,7 +14,7 @@ from alembic.config import Config
 from alembic import command
 from app.main import app
 from app.database import SessionLocal
-from app.models import DoiActivity, DoiEmailOutbox, ArticleDoiRequest, Editor, Verification, Session, Contact, WebsiteTemplateSelection, WebPage, EditorJournal, EditorJournalPage, JournalDeployment, Notification, JournalIssue, JournalArticle, ManuscriptSubmission, SubmissionCaptcha
+from app.models import DoiActivity, DoiEmailOutbox, ArticleDoiRequest, Editor, Verification, Session, Contact, WebsiteTemplateSelection, WebPage, EditorJournal, EditorJournalPage, JournalDeployment, Notification, JournalIssue, JournalVolume, JournalArticle, ManuscriptSubmission, SubmissionCaptcha
 from app import routes
 from app.security import digest
 
@@ -24,7 +24,7 @@ def setup(monkeypatch):
     monkeypatch.setattr(settings,"internal_api_key","test-internal-key")
     command.upgrade(Config('alembic.ini'), 'head')
     with SessionLocal() as db:
-        for model in (DoiActivity, DoiEmailOutbox, ArticleDoiRequest, Notification, JournalDeployment, SubmissionCaptcha, ManuscriptSubmission, JournalArticle, JournalIssue, EditorJournalPage, EditorJournal, WebPage, WebsiteTemplateSelection, Session, Verification, Contact, Editor):
+        for model in (DoiActivity, DoiEmailOutbox, ArticleDoiRequest, Notification, JournalDeployment, SubmissionCaptcha, ManuscriptSubmission, JournalArticle, JournalIssue, JournalVolume, EditorJournalPage, EditorJournal, WebPage, WebsiteTemplateSelection, Session, Verification, Contact, Editor):
             db.execute(delete(model))
         db.commit()
     messages = []
@@ -662,6 +662,9 @@ def test_multiple_journal_tiles_and_scoped_management(client, setup, monkeypatch
         draft = JournalIssue(journal_id=one["id"], title="Draft issue", is_published=False, published_at=now)
         other_same = JournalIssue(journal_id=two["id"], title="Same editor different journal", is_published=True, published_at=now)
         other_owner = JournalIssue(journal_id=other_journal.json()["id"], title="Another editor issue", is_published=True, published_at=now)
+        for item in [latest,old,oldest,future,draft,other_same,other_owner]:
+            parent=JournalVolume(journal_id=item.journal_id,title=item.title,volume=item.volume or "1",is_published=True)
+            db.add(parent);db.flush();item.volume_id=parent.id
         db.add_all([latest, old, oldest, future, draft, other_same, other_owner])
         db.flush()
         db.add_all([
@@ -780,8 +783,8 @@ def test_editor_article_pdf_and_single_volume_management(client, setup, monkeypa
         db.get(JournalArticle, first["id"]).created_at = datetime(2026, 11, 1, 23, 59, 59, tzinfo=timezone.utc)
         db.get(JournalArticle, second_article["id"]).created_at = datetime(2026, 11, 2, 0, 0, tzinfo=timezone.utc)
         db.get(JournalArticle, another_article["id"]).created_at = datetime(2026, 11, 3, 12, 0, tzinfo=timezone.utc)
-        db.get(JournalIssue, volume["id"]).created_at = datetime(2026, 11, 1, 23, 59, 59, tzinfo=timezone.utc)
-        db.get(JournalIssue, another_volume["id"]).created_at = datetime(2026, 11, 2, 0, 0, tzinfo=timezone.utc)
+        db.get(JournalVolume, volume["id"]).created_at = datetime(2026, 11, 1, 23, 59, 59, tzinfo=timezone.utc)
+        db.get(JournalVolume, another_volume["id"]).created_at = datetime(2026, 11, 2, 0, 0, tzinfo=timezone.utc)
         db.commit()
     assert len(client.get(articles, headers=headers).json()) == 3
     assert len(client.get(volumes, headers=headers).json()) == 2
@@ -832,6 +835,8 @@ def test_editor_article_pdf_and_single_volume_management(client, setup, monkeypa
     assert client.patch(f'{volumes}/{volume["id"]}{suffix}', headers=headers, json={**volume_data, "article_ids": [second_article["id"]]}).status_code == 200
     another = client.post(volumes + suffix, headers=headers, json={**volume_data, "title": "Volume two", "volume": "2", "article_ids": [first["id"]]}).json()
     assert client.patch(f'{volumes}/{volume["id"]}{suffix}', headers=headers, json=volume_data).status_code == 409
+    assert client.delete(f'{volumes}/{another["id"]}{suffix}', headers=headers).status_code == 409
+    assert client.delete(f'/api/v1/editor/issues/{another["issue_ids"][0]}{suffix}',headers=headers).status_code==204
     assert client.delete(f'{volumes}/{another["id"]}{suffix}', headers=headers).status_code == 204
     listed = client.get(articles + suffix, headers=headers).json()
     assert next(article for article in listed if article["id"] == first["id"])["volume_id"] is None
@@ -860,6 +865,8 @@ def test_editor_article_pdf_and_single_volume_management(client, setup, monkeypa
     assert client.post(articles + suffix, headers=admin, json=data).status_code == 403
     assert client.delete(f'{articles}/{second_article["id"]}{suffix}', headers=headers).status_code == 204
     assert client.get(volumes + suffix, headers=headers).json()[0]["article_ids"] == []
+    for issue_id in client.get(f'{volumes}/{volume["id"]}',headers=headers).json()["issue_ids"]:
+        assert client.delete(f'/api/v1/editor/issues/{issue_id}{suffix}',headers=headers).status_code==204
     assert client.delete(f'{volumes}/{volume["id"]}{suffix}', headers=headers).status_code == 204
     with SessionLocal() as db:
         owner_id = db.scalar(select(Editor.id).where(Editor.email == payload["email"]))
@@ -1119,7 +1126,8 @@ def test_deployment_versions_require_publication_and_preserve_immutable_preview(
     confirm['expected_updated_at']=journal['updated_at']
     assert client.post(url,headers=headers,json={**confirm,'expected_page_count':5}).status_code==409
     with SessionLocal() as db:
-        issue=JournalIssue(journal_id=journal['id'],title='Saved issue',volume='1',number='1',is_published=True,published_at=datetime.now(timezone.utc)-timedelta(days=1))
+        parent=JournalVolume(journal_id=journal['id'],title='Saved volume',volume='1',is_published=True);db.add(parent);db.flush()
+        issue=JournalIssue(volume_id=parent.id,journal_id=journal['id'],title='Saved issue',volume='1',number='1',is_published=True,published_at=datetime.now(timezone.utc)-timedelta(days=1))
         db.add(issue);db.flush()
         article=JournalArticle(journal_id=journal['id'],issue_id=issue.id,title='Saved article',authors=['Saved Author'],is_published=True,pdf_content=b'%PDF-1.4 saved',pdf_size=14,how_to_cite='Saved citation')
         db.add(article);db.commit();saved_article_id=article.id

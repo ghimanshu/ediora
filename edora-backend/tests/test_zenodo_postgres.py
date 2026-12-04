@@ -14,7 +14,7 @@ from alembic.config import Config
 from test_api import setup,client,SessionLocal
 from test_zenodo import prepared,start,FakeZenodo
 from app import database,zenodo_worker as worker
-from app.models import WebsiteTemplate,Editor,EditorJournal,JournalIssue,JournalArticle,ArticleDoiRequest,now
+from app.models import WebsiteTemplate,Editor,EditorJournal,JournalVolume,JournalIssue,JournalArticle,ArticleDoiRequest,now
 
 pytestmark=pytest.mark.skipif(not os.getenv("DOI_TEST_POSTGRES_URL"),reason="Set DOI_TEST_POSTGRES_URL to run isolated PostgreSQL tests")
 
@@ -34,7 +34,7 @@ def postgres_queue(client,prepared,monkeypatch):
         with SessionLocal() as source,sessions() as target:
             # Alembic seeds templates; replace these only in the disposable database.
             target.execute(text("DELETE FROM website_templates"));target.commit()
-            for model in [WebsiteTemplate,Editor,EditorJournal,JournalIssue,JournalArticle,ArticleDoiRequest]:
+            for model in [WebsiteTemplate,Editor,EditorJournal,JournalVolume,JournalIssue,JournalArticle,ArticleDoiRequest]:
                 for row in source.scalars(select(model)):
                     target.add(model(**{column.name:getattr(row,column.name) for column in model.__table__.columns}))
                 target.flush()

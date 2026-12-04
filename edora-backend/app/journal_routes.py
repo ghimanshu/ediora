@@ -7,7 +7,7 @@ from sqlalchemy import select, delete, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DBSession
 from app.database import get_db
-from app.models import Editor, Session, Verification, WebPage, WebsiteTemplate, EditorJournal, EditorJournalPage, JournalDeployment, JournalArticle, JournalIssue, ManuscriptSubmission, SubmissionCaptcha, now
+from app.models import Editor, Session, Verification, WebPage, WebsiteTemplate, EditorJournal, EditorJournalPage, JournalDeployment, JournalArticle, JournalIssue, JournalVolume, ManuscriptSubmission, SubmissionCaptcha, now
 from app.routes import current_editor, verification_email
 from app.schemas import EditorProfileInput, EditorOutput
 from app.page_schemas import PageInput, PageOutput, PageSummary
@@ -220,6 +220,7 @@ def delete_journal(journal_id: int = Query(gt=0), editor: Editor = Depends(edito
     db.execute(delete(ManuscriptSubmission).where(ManuscriptSubmission.journal_id == journal.id))
     db.execute(delete(JournalArticle).where(JournalArticle.journal_id == journal.id))
     db.execute(delete(JournalIssue).where(JournalIssue.journal_id == journal.id))
+    db.execute(delete(JournalVolume).where(JournalVolume.journal_id == journal.id))
     db.execute(delete(EditorJournalPage).where(EditorJournalPage.journal_id == journal.id))
     db.delete(journal)
     db.commit()

@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DBSession
 from app.config import settings
 from app.database import get_db
-from app.models import Editor, Verification, Session, Contact, WebsiteTemplateSelection, EditorJournal, EditorJournalPage, JournalIssue, JournalArticle
+from app.models import Editor, Verification, Session, Contact, WebsiteTemplateSelection, EditorJournal, EditorJournalPage, JournalIssue, JournalVolume, JournalArticle
 from app.schemas import AdminUserUpdate, UserList, Register, Login, TokenInput, EditorOutput, EmailInput, ContactInput
 from app.security import password_hasher, DUMMY_HASH, new_token, digest
 from app.emails import send_email
@@ -182,6 +182,7 @@ def delete_user(user_id: int, admin: Editor = Depends(current_admin), db: DBSess
     issue_ids = select(JournalIssue.id).where(JournalIssue.journal_id.in_(journal_ids))
     db.execute(delete(JournalArticle).where(JournalArticle.journal_id.in_(journal_ids)))
     db.execute(delete(JournalIssue).where(JournalIssue.journal_id.in_(journal_ids)))
+    db.execute(delete(JournalVolume).where(JournalVolume.journal_id.in_(journal_ids)))
     db.execute(delete(EditorJournalPage).where(EditorJournalPage.journal_id.in_(journal_ids)))
     db.execute(delete(EditorJournal).where(EditorJournal.editor_id == user_id))
     for model in (Session, Verification, WebsiteTemplateSelection):

@@ -2,16 +2,17 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlencode
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from sqlalchemy.orm import Session as DBSession
 from app.database import get_db
 from app.config import settings
 from app.article_volume_routes import pdf_response
-from app.models import Editor, EditorJournal, JournalIssue, JournalArticle
+from app.models import Editor, EditorJournal, JournalIssue, JournalVolume, JournalArticle
 
 router = APIRouter(prefix="/api/v1/public/journals")
 
 class ArticleOutput(BaseModel):
+    pages: str = ""
     doi_url: str | None = None
     how_to_cite: str
     id: int
@@ -23,6 +24,8 @@ class ArticleOutput(BaseModel):
 class IssueOutput(BaseModel):
     id: int
     title: str
+    volume_id: int
+    volume_title: str
     volume: str
     number: str
     published_at: datetime
@@ -51,8 +54,13 @@ def public_journal_id(db, editor_code, journal_slug):
     return journal_id
 
 def issue_conditions(journal_id):
-    return (JournalIssue.journal_id == journal_id, JournalIssue.is_published.is_(True),
-            JournalIssue.published_at.is_not(None), JournalIssue.published_at <= datetime.now(timezone.utc))
+    stamp=datetime.now(timezone.utc)
+    parent=select(JournalVolume.id).where(JournalVolume.id==JournalIssue.volume_id,JournalVolume.is_published.is_(True),or_(JournalVolume.published_at.is_(None),JournalVolume.published_at<=stamp)).correlate(JournalIssue).exists()
+    return (JournalIssue.journal_id==journal_id,JournalIssue.is_published.is_(True),JournalIssue.published_at.is_not(None),JournalIssue.published_at<=stamp,parent)
+
+def archived_condition():
+    return or_(JournalIssue.is_archived.is_(True),select(JournalVolume.id).where(JournalVolume.id==JournalIssue.volume_id,JournalVolume.is_archived.is_(True)).correlate(JournalIssue).exists())
+
 
 def serialize_issues(db, issues):
     if not issues:
@@ -70,16 +78,16 @@ def serialize_issues(db, issues):
             safe_url = None
         if article.pdf_size:
             safe_url = settings.frontend_url.rstrip("/") + "/api/journal/article-pdf?" + urlencode({"editor_code": owner.public_code, "journal_slug": owner_journal.slug, "article_id": article.id})
-        grouped[article.issue_id].append({"doi_url":"https://doi.org/"+article.doi if article.doi else None,"id": article.id, "title": article.title, "authors": article.authors,
+        grouped[article.issue_id].append({"pages":(article.doi_metadata or {}).get("journal_pages", ""),"doi_url":"https://doi.org/"+article.doi if article.doi else None,"id": article.id, "title": article.title, "authors": article.authors,
                                          "how_to_cite": article.how_to_cite, "abstract": article.abstract, "article_url": safe_url})
-    return [{"id": issue.id, "title": issue.title, "volume": issue.volume, "number": issue.number,
+    return [{"id": issue.id, "volume_id":issue.volume_id,"volume_title":db.get(JournalVolume,issue.volume_id).title, "title": issue.title, "volume": db.get(JournalVolume,issue.volume_id).volume, "number": issue.number,
              "published_at": issue.published_at, "articles": grouped[issue.id]} for issue in issues]
 
 @router.get("/{editor_code}/{journal_slug}/current", response_model=CurrentFeed)
 def current(editor_code: str = Path(pattern=r"^[a-z0-9]{8}$"),
             journal_slug: str = Path(min_length=1, max_length=150, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$"), db: DBSession = Depends(get_db)):
     journal_id = public_journal_id(db, editor_code, journal_slug)
-    issue = db.scalar(select(JournalIssue).where(*issue_conditions(journal_id), JournalIssue.is_archived.is_(False)).order_by(JournalIssue.published_at.desc(), JournalIssue.id.desc()).limit(1))
+    issue = db.scalar(select(JournalIssue).join(JournalVolume,JournalVolume.id==JournalIssue.volume_id).where(*issue_conditions(journal_id), ~archived_condition()).order_by(JournalVolume.published_at.desc().nullslast(), JournalVolume.id.desc(), JournalIssue.published_at.desc(), JournalIssue.id.desc()).limit(1))
     return {"editor_code": editor_code, "journal_slug": journal_slug, "issue": serialize_issues(db, [issue])[0] if issue else None}
 
 @router.get("/{editor_code}/{journal_slug}/archives", response_model=ArchivesFeed)
@@ -87,7 +95,7 @@ def archives(editor_code: str = Path(pattern=r"^[a-z0-9]{8}$"),
              journal_slug: str = Path(min_length=1, max_length=150, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$"),
              offset: int = Query(0, ge=0), limit: int = Query(10, ge=1, le=100), db: DBSession = Depends(get_db)):
     journal_id = public_journal_id(db, editor_code, journal_slug)
-    filters = [*issue_conditions(journal_id), JournalIssue.is_archived.is_(True)]
+    filters = [*issue_conditions(journal_id), archived_condition()]
     total = db.scalar(select(func.count()).select_from(JournalIssue).where(*filters))
     issues = db.scalars(select(JournalIssue).where(*filters).order_by(JournalIssue.published_at.desc(), JournalIssue.id.desc()).offset(offset).limit(limit)).all()
     return {"editor_code": editor_code, "journal_slug": journal_slug, "items": serialize_issues(db, issues), "total": total, "offset": offset, "limit": limit}
@@ -109,3 +117,25 @@ def journal_info(editor_code: str = Path(pattern=r"^[a-z0-9]{8}$"),journal_slug:
     journal=db.get(EditorJournal,journal_id)
     editor=db.get(Editor,journal.editor_id)
     return {"editor_code":editor_code,"journal_slug":journal_slug,"journal_info":journal.journal_info or {},"editor_email":editor.email,"updated_at":journal.updated_at}
+
+
+@router.get("/{editor_code}/{journal_slug}/archive-tree")
+def archive_tree(editor_code: str = Path(pattern=r"^[a-z0-9]{8}$"),journal_slug: str = Path(min_length=1,max_length=150,pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$"),db: DBSession=Depends(get_db)):
+    journal_id=public_journal_id(db,editor_code,journal_slug)
+    issues=db.scalars(select(JournalIssue).join(JournalVolume,JournalVolume.id==JournalIssue.volume_id).where(*issue_conditions(journal_id),archived_condition()).order_by(JournalVolume.published_at.desc().nullslast(),JournalVolume.id.desc(),JournalIssue.published_at.desc(),JournalIssue.id.desc())).all()
+    volumes={}
+    for issue in serialize_issues(db,issues):
+        parent=volumes.setdefault(issue["volume_id"],{"id":issue["volume_id"],"title":issue["volume_title"],"volume":issue["volume"],"issues":[]})
+        parent["issues"].append(issue)
+    return {"editor_code":editor_code,"journal_slug":journal_slug,"volumes":list(volumes.values())}
+
+
+@router.get("/{editor_code}/{journal_slug}/articles/{article_id}")
+def public_article_detail(article_id:int,editor_code: str = Path(pattern=r"^[a-z0-9]{8}$"),journal_slug: str = Path(min_length=1,max_length=150,pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$"),db: DBSession=Depends(get_db)):
+    journal_id=public_journal_id(db,editor_code,journal_slug)
+    article=db.scalar(select(JournalArticle).join(JournalIssue,JournalIssue.id==JournalArticle.issue_id).where(JournalArticle.id==article_id,JournalArticle.journal_id==journal_id,JournalArticle.is_published.is_(True),*issue_conditions(journal_id)))
+    if not article: raise HTTPException(404,"Published article not found")
+    issue=db.get(JournalIssue,article.issue_id)
+    data=serialize_issues(db,[issue])[0]
+    result=next(item for item in data.pop("articles") if item["id"]==article.id)
+    return {"editor_code":editor_code,"journal_slug":journal_slug,"article":result,"issue":data}

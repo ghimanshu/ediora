@@ -395,3 +395,59 @@ Admin DOI Requests opens the paginated queue at `/admin/doi-requests`, with requ
 - Editor DOI emails are limited to successful production registration (`DOI registered`). Requests, preparation reviews, sandbox completion and metadata-correction workflow emails go to admins. In-app status notifications remain available to editors. Previously queued non-registration DOI emails for editors are cancelled before delivery. Account verification and other non-DOI email flows are unchanged.
 
 Frontend pages: `/dashboard/articles/{id}/edit`, `/dashboard/volumes/new`, `/dashboard/volumes/{id}/edit`. Volume editors use Basic Info and Articles tabs with journal-scoped selection. All reads/writes continue through frontend internal `/api` routes. No database migration is needed for these changes.
+
+
+## Journal / Volume / Issue / Article hierarchy (migration 0029)
+
+Canonical relationships are `editor_journals -> journal_volumes -> journal_issues -> journal_articles`. A journal has multiple volumes, a volume multiple issues, and an issue multiple articles. Draft articles may remain unassigned; published feeds and DOI requests require an eligible issue and its volume. Composite foreign keys prevent cross-journal issue/article assignment.
+
+### Admin and editor screens
+
+Both portals provide list-first **Volumes**, **Issues** and **Articles** menus. Each list has a New action and dedicated `/new` and `/{id}/edit` pages. Article titles and publication rows link to edit pages. Lists filter by journal, status, creation date and search; Issues additionally filter by volume, and Articles by volume and issue. Admin journal choices include the owning editor's email.
+
+Volume forms manage volume details and show child issues. Issue forms use Basic Info and Articles tabs; only articles in the same journal can be selected, and articles assigned to another issue are unavailable. Article forms select a journal, volume and explicit issue. Each article remains linked to one issue at a time. DOI preparation/registration protections continue to apply.
+
+### API
+
+For either `/api/v1/editor` (owner-only) or `/api/v1/admin` (super-admin):
+
+- `GET /publication-journals`: accessible journal choices.
+- `GET|POST /volumes`, `GET|PATCH|DELETE /volumes/{id}`: true parent volumes. Create/update fields: `title`, `volume`, `status` (Published/UnPublished/Archived), optional `published_at`. Writes take `?journal_id=...`. Responses include `issue_ids`, `issue_count`, `article_count`.
+- `GET|POST /issues`, `GET|PATCH|DELETE /issues/{id}`: issue fields `title`, `number`, `volume_id`, `status`, optional `published_at`, `article_ids`. Writes take `?journal_id=...`. An existing issue's parent volume cannot be changed silently.
+- `GET|POST /articles`, `GET|PATCH|DELETE /articles/{id}`, `GET /articles/{id}/pdf`, `PATCH /articles/{id}/status`: shared article behavior, now with canonical `issue_id`. Read responses include `issue_id`, `issue_title`, `issue_number` and derived `volume_id`/`volume_title`.
+- List filters: `journal_id`, `date_from`, `date_to`, `status`, `search`; issue lists accept `volume_id`; article lists accept `volume_id`, `issue_id`. Article UI search also matches author/journal names locally.
+
+All frontend requests go through the internal `/api` proxy. Writes retain session, editor-code and gateway-key validation. Admin access never grants an editor permission to read another editor's records.
+
+### Compatibility and preservation
+
+Migration 0029 retains every existing issue and article ID. Previous volume-shaped records become issues under parent volumes grouped by journal and existing volume number. PDFs, DOI registrations, metadata snapshots, deployment ZIPs, notifications and existing article-to-issue links are preserved. Missing legacy volume numbers are not fabricated. Parent visibility aggregates the migrated issues; issue publication state is retained.
+
+For older API clients, volume payloads containing legacy `number`/`article_ids` fields can still manage a single compatibility issue. A legacy article `volume_id` assignment resolves only an unambiguous issue (or creates the compatibility issue if none exists); multi-issue volumes require explicit `issue_id`. New screens never use direct volume article assignment.
+
+A volume containing issues cannot be deleted. Delete eligible issues first; ordinary article records become unassigned and their PDFs remain available. Issues/articles with DOI history are protected. Volume/issue changes invalidate pending DOI preparation, while active DOI processing blocks conflicting edits. Registered DOI snapshots are not rewritten by the migration.
+
+Public Current/Archives and downloadable websites remain API-driven. The latest effective published issue is Current; archived issues or issues under archived volumes appear in Archives. Unpublished/future volumes or issues remain hidden. DOI metadata uses the parent volume number and selected issue number. Frozen deployment snapshots remain unchanged.
+
+### Rollout
+
+Back up PostgreSQL first, stop the DOI worker, build API/worker, apply `alembic upgrade head`, then restart services. Migration 0029 is transactional in PostgreSQL. Downgrade refuses to flatten a volume with multiple issues; restore the pre-upgrade backup or reconcile data explicitly instead of dropping publications.
+
+
+### Publication switches
+
+List screens use authenticated status-only updates through the frontend internal API:
+
+- `PATCH /api/v1/{editor|admin}/volumes/{id}/status`
+- `PATCH /api/v1/{editor|admin}/issues/{id}/status`
+
+Body: `{"status":"Published"}` or `{"status":"UnPublished"}`. Responses contain the complete updated volume or issue. Switching an archived entity off preserves its archive flag, so switching back on restores Archives. Article assignments and PDF/DOI data are unchanged. Ownership, admin authorization, and active DOI processing guards apply; unpublished DOI preparations are invalidated for review when hierarchy visibility changes.
+
+Admins can change journal publication from the journal list using `PATCH /api/v1/admin/editor-journals/{id}/status`, with `{"status":"Published"}` or `{"status":"NotPublished"}`. The response contains `id`, `status`, and `updated_at`. Editor journal switches use the existing `/api/v1/editor/journal/status?journal_id={id}` endpoint. No database migration is needed for these switches.
+
+
+### Downloaded journal article navigation
+
+The ZIP includes a non-menu article detail HTML page (normally `article.html?article_id=123`; filename conflicts are resolved automatically). JavaScript calls the frontend GET routes `/api/journal/current`, `/api/journal/archive-tree`, and `/api/journal/article`, always with `editor_code` and `journal_slug`; article detail additionally requires `article_id`.
+
+These proxy to `/api/v1/public/journals/{editor_code}/{journal_slug}/current`, `/archive-tree`, and `/articles/{article_id}`. The tree groups archived issues under their parent volumes without splitting volumes across pagination. Article data includes `pages` from `doi_metadata.journal_pages`. Detail returns `{editor_code,journal_slug,article,issue}` with author names, abstract, citation, PDF/DOI links and volume/issue metadata. Current selects the latest eligible published issue in the latest eligible published volume. Public endpoints require an active verified editor, a Published journal and published, non-future parent volume/issue; hidden articles return 404. Existing flat `/archives` pagination remains available. No database migration is required.

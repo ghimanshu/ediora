@@ -109,9 +109,22 @@ class EditorJournalPage(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
 
+class JournalVolume(Base):
+    __tablename__="journal_volumes"
+    __table_args__=(UniqueConstraint("id","journal_id",name="uq_volume_journal"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    journal_id: Mapped[int] = mapped_column(ForeignKey("editor_journals.id",ondelete="CASCADE"),index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    volume: Mapped[str] = mapped_column(String(40))
+    is_published: Mapped[bool] = mapped_column(Boolean,default=False,server_default="false")
+    is_archived: Mapped[bool] = mapped_column(Boolean,default=False,server_default="false")
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True),nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=now)
+
 class JournalIssue(Base):
     __tablename__ = "journal_issues"
-    __table_args__ = (UniqueConstraint("id", "journal_id", name="uq_issue_journal"),)
+    __table_args__ = (UniqueConstraint("id", "journal_id", name="uq_issue_journal"), ForeignKeyConstraint(["volume_id","journal_id"],["journal_volumes.id","journal_volumes.journal_id"],name="fk_issue_volume_journal"))
+    volume_id: Mapped[int] = mapped_column(index=True)
     id: Mapped[int] = mapped_column(primary_key=True)
     journal_id: Mapped[int] = mapped_column(ForeignKey("editor_journals.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

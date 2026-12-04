@@ -17,7 +17,7 @@ from app.journal_routes import own_journal, editor_account, journal_output
 from app.routes import current_admin
 from app import routes
 from app.website_export import build_website_zip
-from app.journal_feed_routes import issue_conditions, serialize_issues
+from app.journal_feed_routes import issue_conditions, serialize_issues, archived_condition
 from app.config import settings
 from app.notifications import notify
 from app.journal_schemas import JournalOutput
@@ -37,8 +37,9 @@ def summary(row):
 def frozen_zip(db,journal,pages,editor):
     data=build_website_zip(journal,pages,editor.public_code,settings.frontend_url,editor.email)
     issues=db.scalars(select(JournalIssue).where(*issue_conditions(journal.id)).order_by(JournalIssue.published_at.desc(),JournalIssue.id.desc())).all()
-    current=next((issue for issue in issues if not issue.is_archived),None)
-    archived=[issue for issue in issues if issue.is_archived]
+    archive_ids=set(db.scalars(select(JournalIssue.id).where(JournalIssue.journal_id==journal.id,archived_condition())).all())
+    current=next((issue for issue in issues if issue.id not in archive_ids),None)
+    archived=[issue for issue in issues if issue.id in archive_ids]
     extra={}
     def feed(selected):
         blocks=[]
@@ -64,6 +65,7 @@ def frozen_zip(db,journal,pages,editor):
             payload=source.read(name)
             if name.endswith('.js'): continue
             if name.endswith('.html'):
+                if b'data-journal-feed="article"' in payload: continue
                 count+=1
                 html=payload.decode()
                 html=re.sub(r'<script\b[^>]*>.*?</script>', '',html,flags=re.S)

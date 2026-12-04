@@ -10,8 +10,11 @@ const groups = [
     { href: "/admin/doi-requests", title: "DOI Requests", detail: "Zenodo registration queue", icon: "pages" },
     { href: "/admin/pages", title: "Pages", detail: "Manage web pages", icon: "pages" },
   ] },
-  { title: "Editor", items: [
+  { title: "Publishing", items: [
     { href: "/admin/editor-journals", title: "Journal", detail: "View editor journals", icon: "pages" },
+    { href: "/admin/volumes", title: "Volumes", detail: "Manage journal volumes", icon: "templates" },
+    { href: "/admin/issues", title: "Issues", detail: "Manage volume issues", icon: "pages" },
+    { href: "/admin/articles", title: "Articles", detail: "Manage issue articles", icon: "pages" },
   ] },
 ];
 function Icon({ name }: { name: string }) {

@@ -7,7 +7,7 @@ const corsHeaders = {
   "X-Content-Type-Options": "nosniff",
 };
 export function feedOptions() { return new NextResponse(null, { status: 204, headers: corsHeaders }); }
-export function journalFeedProxy(kind: "current" | "archives" | "info") {
+export function journalFeedProxy(kind: "current" | "archives" | "info" | "archive-tree" | "article") {
   return async (request: NextRequest) => {
     const query = request.nextUrl.searchParams;
     const code = query.get("editor_code") ?? "";
@@ -27,9 +27,12 @@ export function journalFeedProxy(kind: "current" | "archives" | "info") {
         }
       }
     }
+    const articleId = query.get("article_id") ?? "";
+    if (kind === "article" && !/^[1-9]\d*$/.test(articleId)) return NextResponse.json({detail:"Valid article_id is required"},{status:422,headers:corsHeaders});
+    const resource = kind === "article" ? `articles/${articleId}` : kind;
     const backend = process.env.BACKEND_URL ?? "http://localhost:8000";
     try {
-      const response = await fetch(`${backend}/api/v1/public/journals/${code}/${slug}/${kind}${paging.size ? `?${paging}` : ""}`, {
+      const response = await fetch(`${backend}/api/v1/public/journals/${code}/${slug}/${resource}${paging.size ? `?${paging}` : ""}`, {
         headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(20000),
       });
       const data = await response.json();

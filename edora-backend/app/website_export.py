@@ -85,6 +85,9 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
     entries.sort(key=lambda entry: saved_order.index(entry["slug"]) if entry["slug"] in saved_order else len(saved_order))
     if not entries:
         raise ValueError("Activate at least one page before exporting")
+    article_slug="article"
+    while any(p["slug"]==article_slug for p in entries): article_slug+="-details"
+    entries.append({"slug":article_slug,"title":"Article","html":"","hidden":True})
     home = next((p for p in entries if p["slug"] == "home"), entries[0])
     files = {home["slug"]: "index.html"}
     used = {"index.html"}
@@ -101,7 +104,8 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
     prefix = f"/{editor_code}/{journal.slug}"
     sidebar = layout.menu_position != "top"
     columns = "220px minmax(0,1fr)" if layout.menu_position == "left" else "minmax(0,1fr) 220px" if sidebar else "minmax(0,1fr)"
-    styles = [CSS + ".journal-live-feed{margin-top:24px}.journal-feed-issue{margin:24px 0}.journal-feed-article{padding:16px 0;border-top:1px solid #00000020}.journal-feed-article h4{font-size:18px;margin:0 0 8px}.journal-feed-controls{display:flex;gap:10px}.journal-feed-controls button{font:inherit;padding:8px 14px;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;cursor:pointer}", f".site{{--columns:{columns}}}"]
+    hierarchy_css=""".journal-archive-volume,.journal-archive-issue{border:1px solid #00000020;border-radius:7px;margin:12px 0}.journal-archive-volume>summary,.journal-archive-issue>summary{cursor:pointer;padding:12px 16px;display:flex;align-items:baseline;gap:12px;background:#00000003}.journal-archive-volume>summary::before,.journal-archive-issue>summary::before{content:"+"}.journal-archive-volume[open]>summary::before,.journal-archive-issue[open]>summary::before{content:"-"}.journal-archive-volume summary small{margin-left:auto;white-space:nowrap;opacity:.65}.journal-archive-volume>.journal-archive-issue{margin:12px 16px}.journal-archive-issue>.journal-article-list{padding:0 16px}.journal-article-list h3{font:600 16px/1.4 system-ui,sans-serif;margin:0 0 5px}.journal-article-pages{font-size:12px;white-space:nowrap;opacity:.75}.journal-current-issue-title{font:600 17px/1.4 system-ui,sans-serif}.journal-article-actions{display:flex;gap:10px;margin:20px 0}.journal-article-detail h1{font-size:30px}.journal-article-detail h2{font-size:18px;margin:24px 0 8px}.journal-article-text{white-space:pre-wrap}.journal-article-context{font-size:13px;opacity:.75}.journal-detail-authors{font-size:16px}@media(max-width:550px){.journal-archive-volume>summary,.journal-archive-issue>summary{flex-wrap:wrap;gap:8px}.journal-archive-volume>.journal-archive-issue{margin:8px}.journal-article-pages{white-space:normal}}"""
+    styles = [CSS + hierarchy_css + ".journal-live-feed{margin-top:24px}.journal-feed-issue{margin:24px 0}.journal-feed-article{padding:16px 0;border-top:1px solid #00000020}.journal-feed-article h4{font-size:18px;margin:0 0 8px}.journal-feed-controls{display:flex;gap:10px}.journal-feed-controls button{font:inherit;padding:8px 14px;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;cursor:pointer}", f".site{{--columns:{columns}}}"]
     main = [section for section in layout.sections if section.type != "menu"]
     content_row = next(i + 1 for i, section in enumerate(main) if section.type == "content")
     for index, section in enumerate(layout.sections):
@@ -113,7 +117,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
     total_bytes = 0
     with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
         archive.writestr(f"{folder}/assets/styles.css", "\n".join(styles))
-        config = {"api_origin": api_origin, "editor_code": editor_code, "journal_slug": journal.slug}
+        config = {"api_origin": api_origin, "editor_code": editor_code, "journal_slug": journal.slug,"article_page":files[article_slug]}
         archive.writestr(f"{folder}/assets/journal-config.js", "// Set api_origin to your running frontend application's HTTPS origin.\nwindow.EDORA_JOURNAL = Object.freeze(" + json.dumps(config) + ");\n")
         archive.writestr(f"{folder}/assets/journal-feed.js", (Path(__file__).parent / "static/journal-feed.js").read_text(encoding="utf-8"))
         archive.writestr(f"{folder}/assets/journal-submission.js", (Path(__file__).parent / "static/journal-submission.js").read_text(encoding="utf-8"))
@@ -130,9 +134,9 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
             rewrite.close()
             content = "".join(rewrite.parts)
             scripts = '<script src="assets/journal-config.js"></script><script defer src="assets/journal-info.js"></script>'
-            if page["slug"] in {"current", "archives"}:
+            if page["slug"] in {"current", "archives", article_slug}:
                 content = re.sub(r"^\s*<h1\b[^>]*>[\s\S]*?</h1>", "", content, count=1, flags=re.IGNORECASE)
-                content += f'<section class="journal-live-feed" data-journal-feed="{page["slug"]}" aria-label="Published issues and articles"><noscript>Enable JavaScript to load published issues and articles.</noscript></section>'
+                content += f'<section class="journal-live-feed" data-journal-feed="{"article" if page["slug"]==article_slug else page["slug"]}" aria-label="Published issues and articles"><noscript>Enable JavaScript to load published issues and articles.</noscript></section>'
                 scripts += '<script defer src="assets/journal-feed.js"></script>'
             if page["slug"] in {"submission", "submissions"}:
                 content = re.sub(r'<a\b[^>]*href="mailto:[^"]*"[^>]*>[\s\S]*?</a>', "", content, flags=re.IGNORECASE)
@@ -147,6 +151,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
                     nodes = []
                     groups = {}
                     for item in entries:
+                        if item.get("hidden"): continue
                         group = item.get("menu_group", "")
                         if group:
                             if group not in groups:
@@ -200,5 +205,5 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
             if total_bytes > 64000000:
                 raise ValueError("Website exceeds the 64 MB uncompressed export limit")
             archive.writestr(f'{folder}/{files[page["slug"]]}', document)
-        archive.writestr(f"{folder}/README.txt", "Open index.html in a browser after extracting this entire folder.\nUpload the contents of this folder to your website document root to host it.\nThis is a snapshot of saved journal content; later changes require a new export.\nJournal information is loaded through /api/journal/info and cached in localStorage for five minutes, keyed by API origin, editor code and journal slug. Navigating between pages reuses this cache. If browser storage is unavailable, each page fetches its own data. An exported snapshot remains as an offline fallback.\nCurrent and Archives load live published issues/articles from the frontend APIs using JavaScript. They require internet access and the frontend/backend services to be running. Edit assets/journal-config.js if the frontend origin changes.\nExternal reference links still require internet access. Submissions use the live manuscript form and CAPTCHA service.\n")
+        archive.writestr(f"{folder}/README.txt", "Open index.html in a browser after extracting this entire folder.\nUpload the contents of this folder to your website document root to host it.\nThis is a snapshot of saved journal content; later changes require a new export.\nJournal information is loaded through /api/journal/info and cached in localStorage for five minutes, keyed by API origin, editor code and journal slug. Navigating between pages reuses this cache. If browser storage is unavailable, each page fetches its own data. An exported snapshot remains as an offline fallback.\nCurrent shows the latest published issue in the current volume. Archives expands volumes, issues and articles. Article titles open the included article detail page, which loads live metadata, PDF and DOI links. Current and Archives load live published issues/articles from the frontend APIs using JavaScript. They require internet access and the frontend/backend services to be running. Edit assets/journal-config.js if the frontend origin changes.\nExternal reference links still require internet access. Submissions use the live manuscript form and CAPTCHA service.\n")
     return output.getvalue()

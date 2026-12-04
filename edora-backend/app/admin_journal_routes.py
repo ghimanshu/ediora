@@ -1,9 +1,10 @@
+from typing import Literal
 from datetime import date, datetime, time, timedelta, timezone
 from fastapi.responses import Response
 from app.website_export import build_website_zip
 from app.config import settings
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select, func, case
 from sqlalchemy.orm import Session as DBSession
 from app.database import get_db
@@ -105,3 +106,21 @@ def export_editor_journal(journal_id: int, admin: Editor = Depends(current_admin
     return Response(data, media_type="application/zip", headers={
         "Content-Disposition": f'attachment; filename="{journal.slug}-website.zip"',
         "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+class AdminJournalStatusUpdate(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    status: Literal["Published", "NotPublished"]
+
+
+@router.patch("/editor-journals/{journal_id}/status")
+def update_admin_journal_status(journal_id:int,data:AdminJournalStatusUpdate,admin:Editor=Depends(current_admin),db:DBSession=Depends(get_db)):
+    from app.publication_hierarchy import journal_for, invalidate_preparations
+    from app.doi_service import protect_related_publication
+    from app.models import JournalIssue, now
+    journal=journal_for(db,admin,journal_id)
+    protect_related_publication(db,journal.id)
+    journal.status=data.status
+    invalidate_preparations(db,list(db.scalars(select(JournalIssue.id).where(JournalIssue.journal_id==journal.id))))
+    journal.updated_at=now();db.commit()
+    return {"id":journal.id,"status":journal.status,"updated_at":journal.updated_at}

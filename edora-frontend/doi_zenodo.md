@@ -4,7 +4,7 @@ Implementation reviewed: **3 December 2026**. No live Zenodo deposit or DOI was 
 
 ## Implemented end-to-end workflow
 
-1. **Editor -> Manage articles -> Edit article:** upload the final PDF; save the abstract, publication date, authorised license ID, ordered creators, optional affiliations/ORCIDs, keywords and pages. Confirm deposit permission and consent to the DOI citation sheet. Publish the journal/article and assign a Published or Archived volume with an effective publication date.
+1. **Editor -> Manage articles -> Edit article:** upload the final PDF; save the abstract, publication date, authorised license ID, ordered creators, optional affiliations/ORCIDs, keywords and pages. Confirm deposit permission and consent to the DOI citation sheet. Publish the journal/article and assign an issue under a Published or Archived volume, with an effective issue publication date.
 2. Save the article, reopen it and select **Request DOI**. The editor and admins receive unread notifications and queued emails. The editor sees progress and can refresh it; the open screen also refreshes automatically.
 3. **Admin -> Management -> DOI Requests:** review the request and source PDF. Admins may also create a request for an eligible saved article.
 4. Select **Prepare DOI & PDF**. The durable worker validates the saved article, creates/reuses its Zenodo draft, saves the returned draft/bucket, reserves an inactive DOI, appends a citation sheet to the original manuscript and uploads that exact generated PDF. The original upload and prepared bytes/checksums remain stored separately.

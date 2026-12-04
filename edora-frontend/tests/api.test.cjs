@@ -183,7 +183,7 @@ test("admin ZIP export preserves permission and publication errors as JSON", asy
 
 
 test("Current and Archives feed APIs validate editor/journal scope and support static-site CORS", async () => {
-  for (const kind of ["current", "archives", "info"]) {
+  for (const kind of ["current", "archives", "info", "archive-tree"]) {
     let called;
     const module = loadModule("src/lib/journal-feed-proxy.ts", async (url, options) => {
       called = { url, options };
@@ -425,4 +425,46 @@ test("editor article and volume edit pages load details and switch publication t
   const origin=process.env.APP_ORIGIN ?? 'http://localhost:3000';const path='editor/articles/8/status';
   const result=await proxy.PATCH(testRequest(`${origin}/api/${path}`,{method:'PATCH',headers:{origin,'content-type':'application/json'},body:JSON.stringify({status:'Published'})}),context(path));
   assert.equal(result.status,200);assert.equal(forwarded.options.headers['X-Editor-Code'],'ab12cd34');
+});
+
+
+test("admin and editor hierarchy management stays on scoped internal API routes", async () => {
+  let forwarded;
+  const proxy=loadModule("src/app/api/[...path]/route.ts",async (url,options)=>{forwarded={url,options};return Response.json({id:4});});
+  const origin=process.env.APP_ORIGIN ?? 'http://localhost:3000';
+  for(const scope of ['editor','admin']) {
+    for(const resource of ['volumes','issues','articles']) {
+      const path=`${scope}/${resource}/4`;
+      const result=await proxy.GET(testRequest(`${origin}/api/${path}?journal_id=2`,{headers:{cookie:'edora_session=test-session'}}),context(path));
+      assert.equal(result.status,200);assert.ok(forwarded.url.endsWith(path+'?journal_id=2'));assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
+    }
+    const path=`${scope}/issues`;
+    const result=await proxy.POST(testRequest(`${origin}/api/${path}?journal_id=2`,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({title:'Issue one',number:'1',volume_id:3,article_ids:[5]})}),context(path));
+    assert.equal(result.status,200);assert.equal(forwarded.options.headers['X-Editor-Code'],'ab12cd34');
+  }
+});
+
+
+test("list publication switches forward scoped credentials through the internal API", async () => {
+  let forwarded;
+  const proxy=loadModule("src/app/api/[...path]/route.ts",async (url,options)=>{forwarded={url,options};return Response.json({id:4,status:'Published'});});
+  const origin=process.env.APP_ORIGIN ?? 'http://localhost:3000';
+  for(const path of ['editor/volumes/4/status','editor/issues/4/status','admin/volumes/4/status','admin/issues/4/status','admin/editor-journals/4/status']) {
+    const result=await proxy.PATCH(testRequest(`${origin}/api/${path}`,{method:'PATCH',headers:{origin,'content-type':'application/json'},body:JSON.stringify({status:'Published'})}),context(path));
+    assert.equal(result.status,200);assert.ok(forwarded.url.endsWith(path));
+    assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
+    assert.equal(forwarded.options.headers['X-Editor-Code'],'ab12cd34');
+    assert.deepEqual(JSON.parse(forwarded.options.body),{status:'Published'});
+    const invalid=await proxy.POST(testRequest(`${origin}/api/${path}`,{method:'POST',headers:{origin},body:'{}'}),context(path));
+    assert.equal(invalid.status,405);
+  }
+});
+
+
+test("public article metadata proxy validates identity and forwards only scoped GET",async()=>{
+ let called;const module=loadModule("src/lib/journal-feed-proxy.ts",async(url,options)=>{called={url,options};return Response.json({article:{id:8}});});
+ const handler=module.journalFeedProxy("article");
+ const result=await handler(testRequest("https://portal.example.com/api/journal/article?editor_code=ab12cd34&journal_slug=research&article_id=8"));
+ assert.equal(result.status,200);assert.ok(called.url.endsWith("/public/journals/ab12cd34/research/articles/8"));assert.equal(called.options.headers.Authorization,undefined);assert.equal(result.headers.get("access-control-allow-origin"),"*");
+ assert.equal((await handler(testRequest("https://portal.example.com/api/journal/article?editor_code=ab12cd34&journal_slug=research&article_id=-1"))).status,422);
 });

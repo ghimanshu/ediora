@@ -54,3 +54,8 @@ app.include_router(notification_router)
 
 from app.doi_routes import router as doi_router
 app.include_router(doi_router)
+
+from app.publication_hierarchy import router as hierarchy_router
+from app.admin_publication_routes import router as admin_publication_router
+app.include_router(hierarchy_router)
+app.include_router(admin_publication_router)

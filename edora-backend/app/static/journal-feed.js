@@ -1,133 +1,118 @@
 (function () {
   "use strict";
   var config = window.EDORA_JOURNAL;
-  var roots = document.querySelectorAll("[data-journal-feed]");
-  function element(tag, text) {
+  function el(tag, text, className) {
     var node = document.createElement(tag);
-    if (text !== undefined && text !== null) node.textContent = String(text);
+    if (text != null) node.textContent = String(text);
+    if (className) node.className = className;
     return node;
   }
   function safeLink(value) {
-    try {
-      var url = new URL(value);
-      return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password ? url.href : null;
-    } catch (_) { return null; }
+    try { var url = new URL(value); return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url.href : null; }
+    catch (_) { return null; }
   }
-  function renderIssue(issue, index, kind) {
-    var section = element("section");
-    section.className = "journal-feed-issue";
+  function external(label, value) {
+    var url = safeLink(value);
+    if (!url) return null;
+    var link = el("a", label, "journal-pdf-link");
+    link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer";
+    link.setAttribute("aria-label", label + " (opens in a new tab)");
+    return link;
+  }
+  function issueLabel(issue) { return "Volume " + issue.volume + " Issue " + issue.number; }
+  function articlesList(issue) {
+    var list = el("div", null, "journal-article-list");
     var articles = Array.isArray(issue.articles) ? issue.articles : [];
-    var header = element("div");
-    header.className = "journal-page-heading";
-    header.appendChild(element(index === 0 ? "h1" : "h2", index === 0 ? (kind === "current" ? "Current" : "Archives") : "Volume"));
-    var info = element("div");
-    info.className = "journal-volume-inline";
-    info.setAttribute("aria-label", "Volume information");
-    info.appendChild(element("strong", issue.title));
-    var details = [];
-    if (issue.volume) details.push("Vol. " + issue.volume);
-    if (issue.number) details.push("No. " + issue.number);
-    info.appendChild(element("span", details.join(" ")));
-    var date = element("time", new Date(issue.published_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }));
-    date.setAttribute("datetime", issue.published_at);
-    info.appendChild(date);
-    header.appendChild(info);
-    section.appendChild(header);
-    var articleHeader = element("div");
-    articleHeader.className = "journal-list-header";
-    var heading = element("h2", "Articles ");
-    heading.appendChild(element("span", "(" + articles.length + ")"));
-    articleHeader.appendChild(heading);
-    section.appendChild(articleHeader);
-    if (!articles.length) section.appendChild(element("p", "No published articles in this volume yet."));
+    if (!articles.length) list.appendChild(el("p", "No published articles in this issue yet."));
     articles.forEach(function (article) {
-      var item = element("article");
-      item.className = "journal-feed-article journal-article-row";
-      var info = element("div");
-      info.appendChild(element("h4", article.title));
-      var authors = element("p", Array.isArray(article.authors) ? article.authors.join(", ") : "");
-      authors.className = "journal-article-authors";
-      info.appendChild(authors);
-      if (typeof article.doi_url === "string" && article.doi_url.indexOf("https://doi.org/") === 0) {
-        var doiLink = element("a", article.doi_url);
-        doiLink.href = article.doi_url; doiLink.target = "_blank"; doiLink.rel = "noopener noreferrer";
-        doiLink.className = "article-doi-link"; info.appendChild(doiLink);
-      }
-      if (article.how_to_cite) {
-        var citation = element("details"); citation.className = "article-citation";
-        citation.appendChild(element("summary", "How to Cite"));
-        citation.appendChild(element("p", article.how_to_cite));
-        info.appendChild(citation);
-      }
-      item.appendChild(info);
-      var url = safeLink(article.article_url);
-      if (url) {
-        var link = element("a", "PDF");
-        var icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-        var attributes = { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" };
-        Object.keys(attributes).forEach(function (key) { icon.setAttribute(key, attributes[key]); });
-        var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        path.setAttribute("d", "M15 3h6v6M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5");
-        icon.appendChild(path);
-        link.appendChild(icon);
-        link.className = "journal-pdf-link";
-        link.href = url;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.setAttribute("aria-label", "View PDF: " + article.title + " (opens in a new tab)");
-        item.appendChild(link);
-      }
-      section.appendChild(item);
+      var row = el("article", null, "journal-feed-article journal-article-row");
+      var info = el("div");
+      var heading = el("h3");
+      var link = el("a", article.title);
+      link.href = config.article_page + "?article_id=" + encodeURIComponent(article.id);
+      heading.appendChild(link); info.appendChild(heading);
+      info.appendChild(el("p", (article.authors || []).join(", "), "journal-article-authors"));
+      row.appendChild(info);
+      row.appendChild(el("span", article.pages ? "Pages " + article.pages : "Pages not provided", "journal-article-pages"));
+      list.appendChild(row);
     });
-    return section;
+    return list;
   }
-  Array.prototype.forEach.call(roots, function (root) {
-    var kind = root.getAttribute("data-journal-feed");
-    if (kind !== "current" && kind !== "archives") return;
-    var status = element("p", "Loading published journal data…");
-    status.setAttribute("role", "status");
-    var results = element("div");
-    var controls = element("div");
-    controls.className = "journal-feed-controls";
-    var retry = element("button", "Retry");
-    var previous = element("button", "Previous issues");
-    var next = element("button", "Next issues");
-    [retry, previous, next].forEach(function (button) { button.type = "button"; button.hidden = true; controls.appendChild(button); });
-    root.appendChild(status); root.appendChild(results); root.appendChild(controls);
-    var offset = 0;
-    var limit = 10;
-    async function load() {
-      retry.hidden = true; previous.hidden = true; next.hidden = true;
-      status.textContent = "Loading published journal data…";
-      status.setAttribute("role", "status");
-      results.replaceChildren();
-      try {
-        if (!config || !config.api_origin || !config.editor_code || !config.journal_slug) throw new Error("Missing journal configuration");
-        var base = new URL(config.api_origin);
-        if (base.protocol !== "http:" && base.protocol !== "https:") throw new Error("Invalid API origin");
-        var url = new URL("/api/journal/" + kind, base);
-        url.searchParams.set("editor_code", config.editor_code);
-        url.searchParams.set("journal_slug", config.journal_slug);
-        if (kind === "archives") { url.searchParams.set("offset", String(offset)); url.searchParams.set("limit", String(limit)); }
-        var response = await fetch(url.href, { credentials: "omit", cache: "no-store", headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000) });
-        var data = await response.json();
-        if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Feed unavailable");
-        if (data.editor_code !== config.editor_code || data.journal_slug !== config.journal_slug) throw new Error("The API returned data for another journal");
-        var issues = kind === "current" ? (data.issue ? [data.issue] : []) : data.items;
-        if (!Array.isArray(issues)) throw new Error("Invalid issue data");
-        if (!issues.length) results.appendChild(element("h1", kind === "current" ? "Current" : "Archives"));
-        issues.forEach(function (issue, index) { results.appendChild(renderIssue(issue, index, kind)); });
-        status.textContent = issues.length ? (kind === "current" ? "Current published issue" : "Showing " + issues.length + " of " + data.total + " archived issues") : (kind === "current" ? "No current issue has been published yet." : "No archived issues have been published yet.");
-        if (kind === "archives") { previous.hidden = offset === 0; next.hidden = offset + limit >= data.total; }
-      } catch (error) {
-        status.setAttribute("role", "alert");
-        status.textContent = "Could not load journal data. Check your internet connection and the API origin in assets/journal-config.js. " + error.message;
-        retry.hidden = false;
-      }
+  function renderCurrent(data) {
+    var result = el("div"); var header = el("div", null, "journal-page-heading");
+    header.appendChild(el("h1", "Current"));
+    if (data.issue) header.appendChild(el("strong", issueLabel(data.issue), "journal-volume-inline"));
+    result.appendChild(header);
+    if (!data.issue) result.appendChild(el("p", "No current issue has been published yet."));
+    else {
+      result.appendChild(el("h2", data.issue.title, "journal-current-issue-title"));
+      result.appendChild(articlesList(data.issue));
     }
-    retry.addEventListener("click", load);
-    previous.addEventListener("click", function () { offset = Math.max(0, offset - limit); load(); });
-    next.addEventListener("click", function () { offset += limit; load(); });
-    load();
+    return result;
+  }
+  function renderArchives(data) {
+    if (!Array.isArray(data.volumes)) throw new Error("Invalid archive hierarchy");
+    var result = el("div"); result.appendChild(el("h1", "Archives"));
+    if (!data.volumes.length) result.appendChild(el("p", "No archived issues have been published yet."));
+    data.volumes.forEach(function (volume) {
+      var group = el("details", null, "journal-archive-volume");
+      var summary = el("summary"); summary.appendChild(el("strong", "Volume " + volume.volume));
+      summary.appendChild(el("span", volume.title));
+      summary.appendChild(el("small", volume.issues.length + " issues")); group.appendChild(summary);
+      volume.issues.forEach(function (issue) {
+        var child = el("details", null, "journal-archive-issue");
+        var title = el("summary"); title.appendChild(el("strong", "Issue " + issue.number));
+        title.appendChild(el("span", issue.title));
+        title.appendChild(el("small", issue.articles.length + " articles")); child.appendChild(title);
+        child.appendChild(articlesList(issue)); group.appendChild(child);
+      });
+      result.appendChild(group);
+    });
+    return result;
+  }
+  function renderArticle(data) {
+    var article = data.article; var result = el("div", null, "journal-article-detail");
+    if (!article || !data.issue) throw new Error("Invalid article data");
+    document.title = article.title + " | " + config.journal_slug;
+    result.appendChild(el("p", issueLabel(data.issue) + " - " + data.issue.title, "journal-article-context"));
+    result.appendChild(el("h1", article.title));
+    result.appendChild(el("p", (article.authors || []).join(", "), "journal-detail-authors"));
+    if (article.pages) result.appendChild(el("p", "Pages: " + article.pages));
+    var actions = el("div", null, "journal-article-actions");
+    var pdf = external("View PDF", article.article_url); if (pdf) actions.appendChild(pdf);
+    var doi = typeof article.doi_url === "string" && article.doi_url.indexOf("https://doi.org/") === 0 ? external("DOI", article.doi_url) : null;
+    if (doi) actions.appendChild(doi); result.appendChild(actions);
+    [["Abstract", article.abstract], ["How to Cite", article.how_to_cite]].forEach(function (pair) {
+      var section = el("section"); section.appendChild(el("h2", pair[0]));
+      section.appendChild(el("p", pair[1] || "Not provided.", "journal-article-text")); result.appendChild(section);
+    });
+    return result;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-journal-feed]"), function (root) {
+    var kind = root.getAttribute("data-journal-feed");
+    var status = el("p", "Loading journal data..."); status.setAttribute("role", "status");
+    var results = el("div"); var retry = el("button", "Retry"); retry.type = "button"; retry.hidden = true;
+    root.appendChild(status); root.appendChild(results); root.appendChild(retry);
+    async function load() {
+      retry.hidden = true; status.hidden = false; status.textContent = "Loading journal data..."; status.setAttribute("role", "status"); results.replaceChildren();
+      try {
+        if (!config || !config.api_origin || !config.editor_code || !config.journal_slug || !config.article_page) throw new Error("Missing journal configuration");
+        var origin = safeLink(config.api_origin); if (!origin) throw new Error("Invalid API origin");
+        var url = new URL("/api/journal/" + (kind === "archives" ? "archive-tree" : kind), origin);
+        url.searchParams.set("editor_code", config.editor_code); url.searchParams.set("journal_slug", config.journal_slug);
+        if (kind === "article") {
+          var id = new URLSearchParams(window.location.search).get("article_id") || "";
+          if (!/^[1-9]\d*$/.test(id)) throw new Error("Invalid article link");
+          url.searchParams.set("article_id", id);
+        }
+        var response = await fetch(url.href, {credentials:"omit",cache:"no-store",headers:{Accept:"application/json"},signal:AbortSignal.timeout(20000)});
+        var data = await response.json();
+        if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Journal data unavailable");
+        if (data.editor_code !== config.editor_code || data.journal_slug !== config.journal_slug) throw new Error("The API returned another journal");
+        results.appendChild(kind === "article" ? renderArticle(data) : kind === "archives" ? renderArchives(data) : renderCurrent(data));
+        status.hidden = true;
+      } catch (error) { status.setAttribute("role", "alert"); status.textContent = "Could not load journal data. " + error.message; retry.hidden = false; }
+    }
+    retry.addEventListener("click", load); load();
   });
 }());

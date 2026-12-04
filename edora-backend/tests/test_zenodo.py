@@ -542,7 +542,7 @@ def test_article_status_switch_blocks_active_doi_and_invalidates_preparation(cli
 
 
 def test_editor_detail_and_status_routes_reject_other_editors_articles(client,prepared):
-    from app.models import EditorJournal,JournalIssue
+    from app.models import EditorJournal,JournalIssue,JournalVolume
     editor,admin,journal,article,body=prepared
     with SessionLocal() as db:
         original=db.get(EditorJournal,journal["id"]);owner=db.get(Editor,original.editor_id)
@@ -550,10 +550,13 @@ def test_editor_detail_and_status_routes_reject_other_editors_articles(client,pr
         db.add(other);db.flush()
         foreign_journal=EditorJournal(**{column.name:getattr(original,column.name) for column in EditorJournal.__table__.columns if column.name not in {"id","editor_id","slug"}},editor_id=other.id,slug="private-journal")
         db.add(foreign_journal);db.flush()
-        foreign_volume=JournalIssue(journal_id=foreign_journal.id,title="Private volume",volume="1",number="1")
+        parent=JournalVolume(journal_id=foreign_journal.id,title="Private parent",volume="1");db.add(parent);db.flush()
+        foreign_volume=JournalIssue(volume_id=parent.id,journal_id=foreign_journal.id,title="Private volume",volume="1",number="1")
         db.add(foreign_volume);db.flush()
         foreign_article=JournalArticle(journal_id=foreign_journal.id,issue_id=foreign_volume.id,title="Private article",authors=["Someone Else"],pdf_content=PDF,pdf_size=len(PDF),status="UnPublished")
         db.add(foreign_article);db.commit();article_id=foreign_article.id;volume_id=foreign_volume.id
     assert client.get(f"/api/v1/editor/articles/{article_id}",headers=editor).status_code==404
     assert client.get(f"/api/v1/editor/volumes/{volume_id}",headers=editor).status_code==404
+    assert client.get(f"/api/v1/editor/issues/{volume_id}",headers=editor).status_code==404
+    assert client.get(f"/api/v1/admin/issues/{volume_id}",headers=admin).status_code==200
     assert client.patch(f"/api/v1/editor/articles/{article_id}/status",headers=editor,json={"status":"Published"}).status_code==404

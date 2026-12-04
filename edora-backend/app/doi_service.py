@@ -7,7 +7,7 @@ from html import escape
 from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy import select
-from app.models import ArticleDoiRequest, EditorJournal, JournalIssue, Editor, now
+from app.models import ArticleDoiRequest, EditorJournal, JournalIssue, JournalVolume, Editor, now
 from app.doi_schemas import DoiMetadata
 from app.config import settings
 from app.notifications import notify, notify_admins
@@ -42,11 +42,12 @@ def public_summary(row):
 
 def metadata_for(db,article):
     journal=db.get(EditorJournal,article.journal_id)
-    volume=db.get(JournalIssue,article.issue_id) if article.issue_id else None
+    issue=db.get(JournalIssue,article.issue_id) if article.issue_id else None
+    volume=db.get(JournalVolume,issue.volume_id) if issue else None
     info=DoiMetadata.model_validate(article.doi_metadata or {})
     errors=[]
     if journal.status!="Published" or article.status!="Published": errors.append("Publish the journal and article")
-    if not volume or not volume.is_published or not volume.published_at or volume.published_at.replace(tzinfo=None)>now().replace(tzinfo=None): errors.append("Assign a published or archived volume with a publication date")
+    if not issue or not volume or not volume.is_published or not issue.is_published or not issue.published_at or issue.published_at.replace(tzinfo=None)>now().replace(tzinfo=None) or volume.published_at and volume.published_at.replace(tzinfo=None)>now().replace(tzinfo=None): errors.append("Assign a published or archived volume and issue with an effective publication date")
     if not article.pdf_size: errors.append("Upload the final PDF")
     if not article.abstract.strip(): errors.append("Add an abstract")
     if not info.publication_date: errors.append("Enter the article publication date")
@@ -64,7 +65,7 @@ def metadata_for(db,article):
         "description":"<p>"+escape(article.abstract).replace("\n","<br>")+"</p>","publication_date":info.publication_date.isoformat(),
         "creators":[{k:v for k,v in creator.model_dump().items() if v} for creator in info.creators],"access_right":"open",
         "license":info.license,"prereserve_doi":True,"journal_title":journal.name,
-        "journal_volume":volume.volume,"journal_issue":volume.number,"journal_pages":info.journal_pages,"keywords":info.keywords}
+        "journal_volume":volume.volume,"journal_issue":issue.number,"journal_pages":info.journal_pages,"keywords":info.keywords}
     return result
 
 def create_request(db,article,account):
