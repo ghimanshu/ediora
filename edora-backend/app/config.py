@@ -23,8 +23,9 @@ class Settings(BaseSettings):
     smtp_host: str = "localhost"
     smtp_port: int = 1025
     smtp_username: str = ""
-    smtp_password: str = ""
+    smtp_password: SecretStr = SecretStr("")
     smtp_starttls: bool = False
+    smtp_ssl: bool = False
     email_from: str = "noreply@journalsetu.local"
     contact_to: str = "support@journalsetu.local"
     session_hours: int = 24
