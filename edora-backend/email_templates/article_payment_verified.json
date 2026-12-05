@@ -1,0 +1,5 @@
+{
+  "subject": "Payment verified - your paper will publish within 7 days",
+  "text": "Dear ${author_name},\n\nThank you. The editorial team has verified payment for \"${article_title}\" in ${journal_name}. Your paper will be published within 7 days.\n\nEditorial Office\n${journal_name}",
+  "html": "<p>Dear ${author_name},</p><h2>Thank you for your payment</h2><p>Payment for <strong>${article_title}</strong> has been verified by the editorial team at ${journal_name}.</p><p><strong>Your paper will be published within 7 days.</strong></p><p>Editorial Office<br>${journal_name}</p>"
+}

@@ -1,0 +1,5 @@
+{
+  "subject": "DOI registration requested",
+  "text": "DOI registration requested for \"${article_title}\" in ${journal_name}. Reference #${request_id}.\nReview: ${review_url}",
+  "html": "<div style=\"white-space:pre-wrap;line-height:1.7\">DOI registration requested for \"${article_title}\" in ${journal_name}. Reference #${request_id}.\nReview: ${review_url}</div>\n<p style=\"margin-top:24px\"><a style=\"display:inline-block;padding:10px 16px;background:#214d3e;color:white;text-decoration:none;border-radius:5px\" href=\"${review_url}\">Review DOI request</a></p>"
+}

@@ -4,11 +4,42 @@
   var roots = document.querySelectorAll("[data-journal-info]");
   var contacts = document.querySelectorAll("[data-journal-editor-email]");
   var chiefs = document.querySelectorAll("[data-editor-in-chief]");
-  if (!roots.length && !contacts.length && !chiefs.length) return;
-  var fields = [["editor_in_chief", "EiC"], ["frequency", "Frequency"], ["final_decision", "Final decision"], ["acceptance_rate", "Acceptance rate"], ["plagiarism", "Plagiarism"], ["language", "Language"], ["review_process", "Review process"], ["open_access", "Open access"], ["copyright", "Copyright"], ["eissn", "eISSN"]];
+  var boards = document.querySelectorAll("[data-editor-board]");
+  if (!roots.length && !contacts.length && !chiefs.length && !boards.length) return;
+  var fields = [["journal_level", "Level"], ["editor_in_chief", "EiC"], ["frequency", "Frequency"], ["final_decision", "Final decision"], ["acceptance_rate", "Acceptance rate"], ["plagiarism", "Plagiarism"], ["language", "Language"], ["review_process", "Review process"], ["open_access", "Access"], ["copyright", "Copyright"], ["eissn", "eISSN"]];
   function node(tag, text) { var item = document.createElement(tag); item.textContent = text; return item; }
   function valid(data) { return data && data.editor_code === config.editor_code && data.journal_slug === config.journal_slug && data.journal_info && typeof data.journal_info === "object" && !Array.isArray(data.journal_info) && typeof data.editor_email === "string"; }
   function render(data) {
+    boards.forEach(function (root) {
+      root.replaceChildren(node("h1", "Editor Board"));
+      var members = data.journal_info.editorial_board || [];
+      if (!members.length) root.appendChild(node("p", "Editor board information will appear here."));
+      var categories = [["Editor-in-Chief", "Editor-in-Chief"], ["Managing Editor", "Managing Editors"], ["Associate Editor", "Associate Editors"], ["Editorial Board Member", "Editorial Board Members"]];
+      categories.forEach(function (category) {
+        var groupMembers = members.filter(function (member) { return (member.role || "Editorial Board Member") === category[0]; });
+        if (!groupMembers.length) return;
+        var group = node("section", ""); group.className = "editor-board-category";
+        var heading = node("header", ""); heading.className = "editor-board-category-heading";
+        heading.appendChild(node("h2", category[1]));
+        heading.appendChild(node("span", groupMembers.length + (groupMembers.length === 1 ? " member" : " members")));
+        group.appendChild(heading);
+        var grid = node("div", ""); grid.className = "editor-board-grid";
+        groupMembers.forEach(function (member) {
+          var card = node("article", ""); card.className = "editor-board-card";
+          card.appendChild(node("h3", ((member.first_name || "") + " " + (member.last_name || "")).trim() || member.name || ""));
+          if (member.institution) card.appendChild(node("p", "Institution: " + member.institution));
+          if (member.country) {
+            var country = member.country;
+            try { country = new Intl.DisplayNames(["en"], { type: "region" }).of(country); } catch (_) {}
+            card.appendChild(node("p", "Country: " + country));
+          }
+          var email = member.official_email || member.email;
+          if (email) { var contact = node("p", "Official email: "); contact.className = "editor-board-email"; var link = node("a", email); link.href = "mailto:" + encodeURIComponent(email); contact.appendChild(link); card.appendChild(contact); }
+          grid.appendChild(card);
+        });
+        group.appendChild(grid); root.appendChild(group);
+      });
+    });
     roots.forEach(function (root) {
       var target = root.querySelector("[data-journal-info-fields]"); if (!target) return;
       var list = document.createElement("dl");
@@ -45,6 +76,7 @@
       if (response.status === 404 || response.status === 403) {
         cached = null; try { localStorage.removeItem(key); } catch (_) {}
         roots.forEach(function (root) { var target = root.querySelector("[data-journal-info-fields]"); if (target) target.replaceChildren(node("p", "Journal information is currently unavailable.")); });
+        boards.forEach(function (root) { root.replaceChildren(node("p", "Editor board information is currently unavailable.")); });
         contacts.forEach(function (link) { link.hidden = true; });
         chiefs.forEach(function (root) { root.hidden = true; });
         return;

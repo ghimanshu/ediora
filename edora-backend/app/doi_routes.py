@@ -16,17 +16,6 @@ from app.doi_audit import record as record_activity
 
 router=APIRouter(prefix="/api/v1")
 
-def send_alerts(recipients,subject,body):
-    for email in recipients:
-        try: routes.send_email(email,subject,body)
-        except Exception: pass # Durable in-app notifications remain available.
-
-def alert_request(db,row,tasks):
-    article=db.get(JournalArticle,row.article_id);journal=db.get(EditorJournal,article.journal_id);owner=db.get(Editor,journal.editor_id)
-    admins=db.scalars(select(Editor).where(Editor.role=="super_admin",Editor.is_active.is_(True))).all()
-    tasks.add_task(send_alerts,[admin.email for admin in admins],"DOI registration requested",f'Article: {article.title}. Request #{row.id}. Review: {settings.frontend_url}/admin/doi-requests')
-    tasks.add_task(send_alerts,[owner.email],"DOI request received",f'Your article "{article.title}" has a DOI request awaiting admin review. {settings.frontend_url}/dashboard/articles')
-
 def own_article(db,editor,article_id):
     article=db.scalar(select(JournalArticle).join(EditorJournal,EditorJournal.id==JournalArticle.journal_id).where(JournalArticle.id==article_id,EditorJournal.editor_id==editor.id))
     if not article: raise HTTPException(404,"Article not found")

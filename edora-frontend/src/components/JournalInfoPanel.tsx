@@ -1,36 +1,30 @@
 "use client";
-import { type FormEvent, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { api } from "@/lib/api";
-import type { JournalInfo, Journal } from "@/lib/journals";
-const infoFields = [["editor_in_chief", "Editor in Chief", "Narjess ALOUI"], ["frequency", "Frequency", "Four iss./ year"], ["final_decision", "Final decision", "75 days"], ["acceptance_rate", "Acceptance rate", "15%"], ["plagiarism", "Plagiarism", "<10%"], ["language", "Language", "English"], ["review_process", "Review process", "Single-blind"], ["open_access", "Open access", "Yes"], ["copyright", "Copyright", "CC-BY 4.0"], ["eissn", "eISSN", "2323-5233"]] as const;
-export default function JournalInfoPanel({ journal, onChanged }: { journal: Journal; onChanged: (journal: Journal) => void }) {
-  const router = useRouter();
-  const [info, setInfo] = useState<JournalInfo>(journal.journal_info);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => { setInfo(journal.journal_info); }, [journal.id, journal.journal_info]);
-  async function saveInfo(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setError(""); setMessage("");
-    try {
-      const updated = await api(`editor/journal/info?journal_id=${journal.id}`, info, "PATCH");
-      onChanged(updated); setMessage("Journal information saved.");
-    } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); }
-  }
-  async function deleteJournal() {
-    if (!window.confirm(`Permanently delete "${journal.name}"? This deletes its pages, personal template, volumes, articles and PDFs. This cannot be undone.`)) return;
-    setBusy(true); setError(""); setMessage("");
-    try {
-      await api(`editor/journal?journal_id=${journal.id}`, undefined, "DELETE");
-      router.replace("/dashboard/journal"); router.refresh();
-    } catch (e) { setError((e as Error).message); setBusy(false); }
-  }
-  const [message, setMessage] = useState("");
-  const date = (value: string) => new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-  async function copyLink() {
-    try { await navigator.clipboard.writeText(new URL(journal.preview_path, window.location.origin).href); setMessage("Preview link copied."); }
-    catch { setMessage("Could not copy the link. Use Open website to view its address."); }
-  }
-  return <section className="admin-panel journal-info-panel"><div className="journal-panel-heading"><div><h2>Journal information</h2><p>Key details for your journal website.</p></div><span className="journal-private-badge">Your workspace</span></div><dl className="journal-info-grid">{[["Journal name", journal.name], ["Website slug", journal.slug], ["Editor code", journal.editor_code], ["Personal template", journal.template_name], ["Journal pages", String(journal.pages.length)], ["Menu placement", journal.template_layout.menu_position], ["Created", date(journal.created_at)], ["Last updated", date(journal.updated_at)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><form onSubmit={saveInfo} className="journal-metadata-form"><h2>Editorial &amp; publishing details</h2><p className="template-help">Set these details for this journal. All fields are optional.</p><fieldset className="template-fieldset" disabled={busy}><div className="fields">{infoFields.map(([key, label, example]) => <label key={key}>{label}<input maxLength={150} value={info?.[key] ?? ""} placeholder={example} onChange={event => setInfo(current => ({ ...current, [key]: event.target.value }))} /></label>)}</div><div className="admin-actions"><button disabled={busy}>{busy ? "Saving..." : "Save journal information"}</button></div></fieldset>{error && <p className="message error" role="alert">{error}</p>}</form><div className="journal-address-card"><div><span className="eyebrow">Website address</span><code>{journal.preview_path}</code></div><div className="admin-actions"><button type="button" className="small secondary" onClick={() => void copyLink()}>Copy link</button><a className="button small" href={journal.preview_path} target="_blank" rel="noopener noreferrer">Open website ↗</a></div></div>{message && <p className="template-help" role="status">{message}</p>}<p className="journal-isolation-note">Your template and pages are independent copies. Changes here apply only to your journal.</p><div className="journal-delete-section"><div><h3>Delete journal</h3><p>Permanently remove this journal and all its pages, volumes, articles and PDFs.</p></div><button type="button" className="small danger" disabled={busy} onClick={() => void deleteJournal()}>Delete journal</button></div></section>;
+import {type FormEvent,useState} from "react";
+import {useRouter} from "next/navigation";
+import {api} from "@/lib/api";
+import JournalLogo from "@/components/JournalLogo";
+import JournalPublishingFields from "@/components/JournalPublishingFields";
+import {journalPublicationMissing,type JournalInfo,type Journal} from "@/lib/journals";
+const optionalFields=[["final_decision","Final decision","75 days"],["acceptance_rate","Acceptance rate","15%"],["plagiarism","Plagiarism","<10%"]] as const;
+const headings={info:{title:"Journal information",description:"Identity, website address and journal details."},publishing:{title:"Publishing information",description:"Publication schedule, languages, access and copyright."},editors:{title:"Editor information",description:"Manage your editor board and institutional details."}};
+export default function JournalInfoPanel({journal,onChanged,section,info,onInfoChange,busy,onBusyChange}:{journal:Journal;onChanged:(journal:Journal)=>void;section:"info"|"publishing"|"editors";info:JournalInfo;onInfoChange:(info:JournalInfo)=>void;busy:boolean;onBusyChange:(busy:boolean)=>void}){
+ const router=useRouter();const [error,setError]=useState("");const [message,setMessage]=useState("");
+ const dirty=JSON.stringify(info)!==JSON.stringify(journal.journal_info);
+ const missing=journalPublicationMissing(info);const heading=headings[section];
+ async function save(event:FormEvent<HTMLFormElement>){event.preventDefault();onBusyChange(true);setError("");setMessage("");try{if(journal.status==="Published"&&missing.length)throw Error("Complete required fields across the information tabs: "+missing.join(", "));const updated:Journal=await api(`editor/journal/info?journal_id=${journal.id}`,info,"PATCH");onInfoChange(updated.journal_info);onChanged(updated);setMessage("Changes across all information tabs have been saved.");}catch(e){setError((e as Error).message);}finally{onBusyChange(false);}}
+ async function remove(){if(!window.confirm(`Permanently delete "${journal.name}"? This deletes its pages, personal template, volumes, articles and PDFs. This cannot be undone.`))return;onBusyChange(true);setError("");try{await api(`editor/journal?journal_id=${journal.id}`,undefined,"DELETE");router.replace("/dashboard/journal");router.refresh();}catch(e){setError((e as Error).message);onBusyChange(false);}}
+ async function copy(){try{await navigator.clipboard.writeText(new URL(journal.preview_path,window.location.origin).href);setMessage("Preview link copied.");}catch{setMessage("Could not copy the link. Use Open website to view its address.");}}
+ const date=(value:string)=>new Date(value).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
+ return <section className="admin-panel journal-info-panel"><div className="journal-panel-heading"><div><h2>{heading.title}</h2><p>{heading.description}</p></div><span className="journal-private-badge">{dirty?"Unsaved changes":section==="editors"&&journal.editorial_locked_at?"Permanently locked":"Your workspace"}</span></div>
+ {section==="info"&&<JournalLogo journal={journal} onChanged={onChanged} />}
+ {section==="info"&&<dl className="journal-info-grid">{[["Journal name",journal.name],["Website slug",journal.slug],["Editor code",journal.editor_code],["Personal template",journal.template_name],["Journal pages",String(journal.pages.length)],["Menu placement",journal.template_layout.menu_position],["Created",date(journal.created_at)],["Last updated",date(journal.updated_at)]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
+ <form onSubmit={save} className="journal-metadata-form"><p className="template-help">Fields marked * are required to publish. Changes are kept when you switch tabs and saved together.</p>{missing.length>0?<div className="journal-publication-checklist" role="status"><strong>Before publishing:</strong> {missing.join(", ")}.</div>:<p className="journal-ready-note" role="status">All required publishing details are complete. Save changes before publishing.</p>}
+ {journal.editorial_locked_at&&section!=="publishing"&&<p className="journal-lock-note" role="status">Journal level and editor board were permanently locked on {date(journal.editorial_locked_at)}. Unpublishing does not unlock them.</p>}
+ <fieldset className="template-fieldset" disabled={busy}><JournalPublishingFields info={info} onChange={onInfoChange} published={journal.status==="Published"} journalId={journal.id} locked={!!journal.editorial_locked_at} section={section==="info"?"level":section}/>
+ {section==="info"&&<div className="fields"><label>eISSN<input maxLength={150} placeholder="2323-5233" value={info.eissn??""} onChange={event=>onInfoChange({...info,eissn:event.target.value})}/></label></div>}
+ {section==="publishing"&&<section className="journal-additional-details"><h3>Additional publishing details</h3><div className="fields">{optionalFields.map(([key,label,placeholder])=><label key={key}>{label}<input maxLength={150} placeholder={placeholder} value={info[key]??""} onChange={event=>onInfoChange({...info,[key]:event.target.value})}/></label>)}</div></section>}
+ <div className="admin-actions template-save-actions"><button disabled={busy}>{busy?"Saving...":"Save changes"}</button></div></fieldset>
+ {error&&<p className="message error" role="alert">{error}</p>}{message&&(!dirty||!message.includes("have been saved"))&&<p className="message" role="status">{message}</p>}</form>
+ {section==="info"&&<><div className="journal-address-card"><div><span className="eyebrow">Website address</span><code>{journal.preview_path}</code></div><div className="admin-actions"><button type="button" className="small secondary" onClick={()=>void copy()}>Copy link</button><a className="button small" href={journal.preview_path} target="_blank" rel="noopener noreferrer">Open website &#8599;</a></div></div><details className="journal-danger-options"><summary>Delete journal</summary><p>Permanently remove this journal and all its pages, volumes, articles and PDFs.</p><button type="button" className="small danger" disabled={busy} onClick={()=>void remove()}>Delete journal</button></details></>}
+ </section>;
 }

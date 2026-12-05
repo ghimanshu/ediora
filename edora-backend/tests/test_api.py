@@ -4,9 +4,8 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-# Set before app imports. Never use the application DATABASE_URL for test cleanup.
-_temp = tempfile.TemporaryDirectory()
-os.environ['DATABASE_URL'] = f'sqlite:///{Path(_temp.name) / "test.db"}'
+# conftest sets this before collection, including standalone email-template tests.
+from conftest import TEST_DATABASE_PATH
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
@@ -14,7 +13,7 @@ from alembic.config import Config
 from alembic import command
 from app.main import app
 from app.database import SessionLocal
-from app.models import DoiActivity, DoiEmailOutbox, ArticleDoiRequest, Editor, Verification, Session, Contact, WebsiteTemplateSelection, WebPage, EditorJournal, EditorJournalPage, JournalDeployment, Notification, JournalIssue, JournalVolume, JournalArticle, ManuscriptSubmission, SubmissionCaptcha
+from app.models import ArticleWorkflowEmail, EditorAccountSettings, JournalAnnouncement, DoiActivity, DoiEmailOutbox, ArticleDoiRequest, Editor, Verification, Session, Contact, WebsiteTemplateSelection, WebPage, EditorJournal, EditorJournalPage, JournalDeployment, Notification, JournalIssue, JournalVolume, JournalArticle, ManuscriptSubmission, SubmissionCaptcha
 from app import routes
 from app.security import digest
 
@@ -22,9 +21,12 @@ from app.security import digest
 def setup(monkeypatch):
     from app.config import settings
     monkeypatch.setattr(settings,"internal_api_key","test-internal-key")
+    # Fail closed before migrations or cleanup if any import bypasses test isolation.
+    bound=SessionLocal.kw["bind"].url
+    assert bound.get_backend_name()=="sqlite" and Path(bound.database).resolve()==TEST_DATABASE_PATH.resolve(), "Refusing cleanup outside the isolated test database"
     command.upgrade(Config('alembic.ini'), 'head')
     with SessionLocal() as db:
-        for model in (DoiActivity, DoiEmailOutbox, ArticleDoiRequest, Notification, JournalDeployment, SubmissionCaptcha, ManuscriptSubmission, JournalArticle, JournalIssue, JournalVolume, EditorJournalPage, EditorJournal, WebPage, WebsiteTemplateSelection, Session, Verification, Contact, Editor):
+        for model in (ArticleWorkflowEmail, EditorAccountSettings, JournalAnnouncement, DoiActivity, DoiEmailOutbox, ArticleDoiRequest, Notification, JournalDeployment, SubmissionCaptcha, ManuscriptSubmission, JournalArticle, JournalIssue, JournalVolume, EditorJournalPage, EditorJournal, WebPage, WebsiteTemplateSelection, Session, Verification, Contact, Editor):
             db.execute(delete(model))
         db.commit()
     messages = []
@@ -38,6 +40,13 @@ def client():
 
 payload = dict(first_name='Himanshu', last_name='Jain', phone='+91 9876543210',
                gender='Male', email='editor@example.com', password='test-password-1234')
+
+PUBLISHING_INFO={"journal_level":"International","editorial_board":[{"role":"Editor-in-Chief","first_name":"Test","last_name":"Chief","official_email":"chief@example.com","institution":"Test University","country":"IN"},{"role":"Associate Editor","first_name":"Test","last_name":"Editor","official_email":"editor2@example.com","institution":"Other University","country":"GB"}],"frequency":"Quarterly","languages":["English"],"review_process":"Single Blind","access":"Open","copyright":"CC-BY 4.0"}
+
+def complete_journal_info(client,headers,journal_id):
+    response=client.patch(f"/api/v1/editor/journal/info?journal_id={journal_id}",headers=headers,json=PUBLISHING_INFO)
+    assert response.status_code==200,response.text
+    return response.json()
 
 def register(client, messages):
     assert client.post('/api/v1/auth/register', json=payload).status_code == 202
@@ -301,24 +310,17 @@ def test_page_crud_permissions_html_and_validation(client, setup, monkeypatch):
         assert db.get(WebPage, page_id) is None
 
 
-def test_editor_profile_updates_and_email_verification(client, setup):
-    token = authenticate(client, setup)
-    headers = auth_headers(client, token)
+def test_editor_profile_identity_is_read_only(client, setup):
+    headers = auth_headers(client, authenticate(client, setup))
     profile = {key: payload[key] for key in ("first_name", "last_name", "phone", "gender", "email")}
     assert client.patch("/api/v1/editor/profile", json=profile).status_code == 401
-    assert client.patch("/api/v1/editor/profile", headers=headers, json={**profile, "role": "super_admin"}).status_code == 422
-    assert client.patch("/api/v1/editor/profile", headers=headers, json={**profile, "first_name": " "}).status_code == 422
-    saved = client.patch("/api/v1/editor/profile", headers=headers, json={**profile, "first_name": "Updated"})
-    assert saved.status_code == 200
-    assert saved.json()["first_name"] == "Updated"
-    assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
-    result = client.patch("/api/v1/editor/profile", headers=headers, json={**profile, "email": "new-editor@example.com"})
-    assert result.status_code == 200 and result.json()["is_verified"] is False
-    assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
-    assert client.post("/api/v1/auth/login", json={"email": "new-editor@example.com", "password": payload["password"]}).status_code == 403
-    verification = re.search(r'token=([^\s]+)', setup[-1][2]).group(1)
-    assert client.post("/api/v1/auth/verify-email", json={"token": verification}).status_code == 200
-    assert client.post("/api/v1/auth/login", json={"email": "new-editor@example.com", "password": payload["password"]}).status_code == 200
+    for field,value in [("first_name","Updated"),("last_name","Updated"),("email","changed@example.com")]:
+        assert client.patch("/api/v1/editor/profile",headers=headers,json={**profile,field:value}).status_code == 422
+    assert client.patch("/api/v1/editor/profile",headers=headers,json={**profile,"role":"super_admin"}).status_code == 422
+    response=client.patch("/api/v1/editor/profile",headers=headers,json={**profile,"phone":"+919876543210"})
+    assert response.status_code==200 and response.json()["phone"]=="+919876543210"
+    assert response.json()["email"]==profile["email"] and response.json()["is_verified"]
+    assert client.get("/api/v1/auth/me",headers=headers).status_code==200
 
 
 def test_private_journal_copies_and_tenant_isolation(client, setup, monkeypatch):
@@ -465,7 +467,7 @@ def test_journal_with_only_new_pages_and_invalid_drafts(client, setup):
     assert public["name"] == "Custom Journal"
     assert public["template_layout"] == journal["template_layout"]
     assert public["pages"][0]["content_html"] == "<h2>My research</h2><p>Private article</p>"
-    assert set(public) == {"name", "slug", "editor_code", "template_layout", "pages", "journal_info", "editor_email", "menu_order", "inactive_page_slugs"}
+    assert set(public) == {"name", "slug", "editor_code", "template_layout", "pages", "journal_info", "editor_email", "menu_order", "inactive_page_slugs", "logo_data_url"}
     assert set(public["pages"][0]) == {"title", "slug", "content_html", "menu_group"}
     assert public["editor_email"] == payload["email"]
     assert client.get(f'/api/v1/public/journals/{journal["editor_code"]}/wrong-journal').status_code == 404
@@ -552,6 +554,7 @@ def test_multiple_journal_tiles_and_scoped_management(client, setup, monkeypatch
     assert client.patch(status_url, headers=first, json={"status": "Invalid"}).status_code == 422
     assert client.patch(status_url, headers=first, json={"status": "Published", "editor_id": 99}).status_code == 422
     assert client.patch("/api/v1/editor/journal/status", headers=first, json={"status": "Published"}).status_code == 409
+    complete_journal_info(client,first,one["id"])
     for status in ("Published", "NotPublished", "Draft"):
         updated = client.patch(status_url, headers=first, json={"status": status})
         assert updated.status_code == 200 and updated.json()["status"] == status
@@ -706,6 +709,10 @@ def test_editor_article_pdf_and_single_volume_management(client, setup, monkeypa
     from app.config import settings
     from app.seed_admin import seed_admin
     headers = auth_headers(client, authenticate(client, setup))
+    monkeypatch.setattr(settings,"super_admin_email","admin@example.com")
+    monkeypatch.setattr(settings,"super_admin_password","admin-password-1234")
+    seed_admin()
+    admin=auth_headers(client,client.post('/api/v1/auth/login',json={'email':'admin@example.com','password':'admin-password-1234'}).json()['access_token'])
     template_id = client.get("/api/v1/templates", headers=headers).json()[0]["id"]
     journal_body = {"name": "Article Management", "template_id": template_id, "new_pages": [{"title": "Home", "slug": "home", "content_html": "<p>Home</p>"}]}
     journal = client.post("/api/v1/editor/journal", headers=headers, json=journal_body).json()
@@ -725,19 +732,22 @@ def test_editor_article_pdf_and_single_volume_management(client, setup, monkeypa
     info = {"editor_in_chief": "Narjess ALOUI", "frequency": "Four iss./ year", "final_decision": "75 days", "acceptance_rate": "15%", "plagiarism": "<10%", "language": "English", "review_process": "Single-blind", "open_access": "Yes", "copyright": "CC-BY 4.0", "eissn": "2323-5233"}
     assert client.patch(info_url, json=info).status_code == 401
     saved = client.patch(info_url, headers=headers, json=info)
-    assert saved.status_code == 200 and saved.json()["journal_info"] == info
+    assert saved.status_code == 200
+    assert saved.json()["journal_info"]["frequency"]=="Quarterly"
+    assert saved.json()["journal_info"]["languages"]==["English"]
+    info=saved.json()["journal_info"]
     public_details = client.get(f'/api/v1/public/journals/{journal["editor_code"]}/{journal["slug"]}',headers=headers).json()
     assert public_details["journal_info"] == info
     assert public_details["template_layout"]["show_journal_info"] is True
     assert client.get("/api/v1/editor/journal" + suffix, headers=headers).json()["journal_info"] == info
     assert client.get(f'/api/v1/editor/journal?journal_id={second["id"]}', headers=headers).json()["journal_info"]["editor_in_chief"] == ""
-    assert client.patch(info_url, headers=headers, json={"language": "x" * 151}).status_code == 422
+    assert client.patch(info_url, headers=headers, json={"language": "x" * 2501}).status_code == 422
     assert client.patch(info_url, headers=headers, json={"unknown": "value"}).status_code == 422
 
     articles = "/api/v1/editor/articles"
     volumes = "/api/v1/editor/volumes"
     pdf = b"%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF"
-    data = {"how_to_cite": "Author One & Author Two (2026). Research heading. Journal 1(1).", "title": "Research heading", "authors": ["Author One", "Author Two"], "abstract": "Abstract text", "is_published": True, "pdf_base64": base64.b64encode(pdf).decode()}
+    data = {"doi_metadata":{"publication_date":str(datetime.now(timezone.utc).date())},"how_to_cite": "Author One & Author Two (2026). Research heading. Journal 1(1).", "title": "Research heading", "authors": ["Author One", "Author Two"], "abstract": "Abstract text", "is_published": True, "pdf_base64": base64.b64encode(pdf).decode()}
     assert client.get(articles + suffix).status_code == 401
     assert client.post(articles + suffix, headers=headers, json={k: v for k, v in data.items() if k != "pdf_base64"}).status_code == 422
     assert client.post(articles + suffix, headers=headers, json={**data, "pdf_base64": "invalid"}).status_code == 422
@@ -773,10 +783,12 @@ def test_editor_article_pdf_and_single_volume_management(client, setup, monkeypa
     edited["title"] = "Updated heading"
     assert client.patch(f'{articles}/{first["id"]}{suffix}', headers=headers, json=edited).status_code == 200
     assert client.get(f'{articles}/{first["id"]}/pdf{suffix}', headers=headers).content == pdf
+    complete_journal_info(client,headers,second["id"])
     volume_data = {"title": "Volume one", "volume": "1", "number": "1", "is_published": True, "article_ids": [first["id"], second_article["id"]]}
     volume = client.post(volumes + suffix, headers=headers, json=volume_data)
     assert volume.status_code == 201
     volume = volume.json()
+    volume_data.update(confirm_archive_active=True,expected_active_volume_ids=[volume["id"]])
     assert volume["article_ids"] == [first["id"], second_article["id"]]
     another_volume = client.post(f'{volumes}?journal_id={second["id"]}', headers=headers, json={**volume_data, "title": "Other journal volume", "article_ids": [another_article["id"]]}).json()
     with SessionLocal() as db:
@@ -805,11 +817,12 @@ def test_editor_article_pdf_and_single_volume_management(client, setup, monkeypa
     code, slug = journal["editor_code"], journal["slug"]
     public_pdf = f'/api/v1/public/journals/{code}/{slug}/articles/{first["id"]}/pdf'
     assert client.get(public_pdf).status_code == 404
+    complete_journal_info(client,headers,journal["id"])
     client.patch(f'/api/v1/editor/journal/status?journal_id={journal["id"]}', headers=headers, json={"status": "Published"})
     assert client.get(public_pdf).status_code == 200 and client.get(public_pdf).content == pdf
     assert client.get(f'/api/v1/public/journals/{code}/{slug}/articles/{second_article["id"]}/pdf').status_code == 404
     current = client.get(f'/api/v1/public/journals/{code}/{slug}/current').json()
-    assert current["issue"]["title"] == "Volume one"
+    assert current["issue"]["title"].startswith("Issue ")
     assert len(current["issue"]["articles"]) == 1
     assert "/api/journal/article-pdf?" in current["issue"]["articles"][0]["article_url"]
     assert current["issue"]["articles"][0]["how_to_cite"]==data["how_to_cite"]
@@ -817,7 +830,8 @@ def test_editor_article_pdf_and_single_volume_management(client, setup, monkeypa
     assert archived.status_code == 200 and archived.json()["is_archived"] is True
     assert client.get(f'/api/v1/public/journals/{code}/{slug}/current').json()["issue"] is None
     archive_feed = client.get(f'/api/v1/public/journals/{code}/{slug}/archives').json()
-    assert archive_feed["items"][0]["id"] == volume["id"]
+    assert archive_feed["items"][0]["volume_id"] == volume["id"]
+    assert archive_feed["items"][0]["id"] == current["issue"]["id"]
     assert len(archive_feed["items"][0]["articles"]) == 1
     assert client.get(public_pdf).status_code == 200
     for status in ("UnPublished", "Published", "Archived"):
@@ -836,7 +850,7 @@ def test_editor_article_pdf_and_single_volume_management(client, setup, monkeypa
     another = client.post(volumes + suffix, headers=headers, json={**volume_data, "title": "Volume two", "volume": "2", "article_ids": [first["id"]]}).json()
     assert client.patch(f'{volumes}/{volume["id"]}{suffix}', headers=headers, json=volume_data).status_code == 409
     assert client.delete(f'{volumes}/{another["id"]}{suffix}', headers=headers).status_code == 409
-    assert client.delete(f'/api/v1/editor/issues/{another["issue_ids"][0]}{suffix}',headers=headers).status_code==204
+    assert client.delete(f'/api/v1/admin/issues/{another["issue_ids"][0]}{suffix}',headers=admin).status_code==204
     assert client.delete(f'{volumes}/{another["id"]}{suffix}', headers=headers).status_code == 204
     listed = client.get(articles + suffix, headers=headers).json()
     assert next(article for article in listed if article["id"] == first["id"])["volume_id"] is None
@@ -866,7 +880,7 @@ def test_editor_article_pdf_and_single_volume_management(client, setup, monkeypa
     assert client.delete(f'{articles}/{second_article["id"]}{suffix}', headers=headers).status_code == 204
     assert client.get(volumes + suffix, headers=headers).json()[0]["article_ids"] == []
     for issue_id in client.get(f'{volumes}/{volume["id"]}',headers=headers).json()["issue_ids"]:
-        assert client.delete(f'/api/v1/editor/issues/{issue_id}{suffix}',headers=headers).status_code==204
+        assert client.delete(f'/api/v1/admin/issues/{issue_id}{suffix}',headers=admin).status_code==204
     assert client.delete(f'{volumes}/{volume["id"]}{suffix}', headers=headers).status_code == 204
     with SessionLocal() as db:
         owner_id = db.scalar(select(Editor.id).where(Editor.email == payload["email"]))
@@ -901,6 +915,7 @@ def test_visitor_manuscript_submission_captcha_and_editor_delivery(client, setup
     base = f'/api/v1/public/journals/{journal["editor_code"]}/{journal["slug"]}/submission'
     assert client.get(base + "/captcha").status_code == 404
     for item in (journal,other):
+        complete_journal_info(client,headers,item["id"])
         client.patch(f'/api/v1/editor/journal/status?journal_id={item["id"]}',headers=headers,json={"status":"Published"})
     def challenge():
         response = client.get(base + "/captcha")
@@ -943,6 +958,8 @@ def test_visitor_manuscript_submission_captcha_and_editor_delivery(client, setup
     pdf_url=f'/api/v1/editor/articles/{article_id}/pdf?journal_id={journal["id"]}&inline=true'
     assert client.get(pdf_url).status_code==401
     assert client.get(pdf_url,headers=headers).content==pdf
+    dated=client.patch(f'/api/v1/editor/articles/{article_id}?journal_id={journal["id"]}',headers=headers,json={"title":listing[0]["title"],"authors":listing[0]["authors"],"abstract":payload_data["abstract"],"status":"Submitted","doi_metadata":{"publication_date":str(datetime.now(timezone.utc).date())}})
+    assert dated.status_code==200,dated.text
     volume=client.post(f'/api/v1/editor/volumes?journal_id={journal["id"]}',headers=headers,json={"title":"Current volume","volume":"1","status":"Published","article_ids":[article_id]}).json()
     feed_url=base.removesuffix("/submission")+"/current"
     assert client.get(feed_url).json()["issue"]["articles"]==[]
@@ -1004,6 +1021,7 @@ def test_other_editor_cannot_read_draft_preview_even_with_known_code(client, set
     token=client.post("/api/v1/auth/login",json={"email":other_data["email"],"password":payload["password"]}).json()["access_token"]
     other=auth_headers(client,token)
     assert client.get(url,headers=other).status_code==404
+    complete_journal_info(client,headers,journal["id"])
     assert client.patch(f'/api/v1/editor/journal/status?journal_id={journal["id"]}',headers=headers,json={"status":"Published"}).status_code==200
     assert client.get(url).status_code==200
 
@@ -1014,13 +1032,14 @@ def test_article_edit_can_assign_move_and_remove_same_journal_volume(client,setu
     body={"name":"Volume assignment","template_id":template,"new_pages":[{"title":"Home","slug":"home","content_html":"<p>Home</p>"}]}
     journal=client.post("/api/v1/editor/journal",headers=headers,json=body).json()
     other=client.post("/api/v1/editor/journal",headers=headers,json={**body,"name":"Another journal"}).json()
+    complete_journal_info(client,headers,journal["id"])
     suffix=f'?journal_id={journal["id"]}'
     def volume(title,journal_id):
         response=client.post(f'/api/v1/editor/volumes?journal_id={journal_id}',headers=headers,json={"title":title,"volume":title})
         assert response.status_code==201
         return response.json()
     first=volume("One",journal["id"]); second=volume("Two",journal["id"]); foreign=volume("Foreign",other["id"])
-    data={"title":"Article","authors":["Author"],"status":"UnPublished","abstract":"Research abstract"}
+    data={"doi_metadata":{"publication_date":str(datetime.now(timezone.utc).date())},"title":"Article","authors":["Author"],"status":"UnPublished","abstract":"Research abstract"}
     pdf=base64.b64encode(b"%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF").decode()
     article=client.post("/api/v1/editor/articles"+suffix,headers=headers,json={**data,"pdf_base64":pdf,"volume_id":first["id"]}).json()
     assert article["volume_id"]==first["id"]
@@ -1119,12 +1138,13 @@ def test_deployment_versions_require_publication_and_preserve_immutable_preview(
     template=client.get('/api/v1/templates',headers=headers).json()[0]['id']
     journal=client.post('/api/v1/editor/journal',headers=headers,json={'name':'Versioned journal','template_id':template,'new_pages':[{'title':'Home','slug':'home','content_html':'<p>Original version</p>'}]}).json()
     url=f'/api/v1/editor/journal/deployments?journal_id={journal["id"]}'
-    confirm={'expected_updated_at':journal['updated_at'],'expected_page_count':4}
+    confirm={'expected_updated_at':journal['updated_at'],'expected_page_count':5}
     assert client.post(url,headers=headers,json=confirm).status_code==409
     assert client.post(url,json=confirm).status_code==401
+    complete_journal_info(client,headers,journal["id"])
     journal=client.patch(f'/api/v1/editor/journal/status?journal_id={journal["id"]}',headers=headers,json={'status':'Published'}).json()
     confirm['expected_updated_at']=journal['updated_at']
-    assert client.post(url,headers=headers,json={**confirm,'expected_page_count':5}).status_code==409
+    assert client.post(url,headers=headers,json={**confirm,'expected_page_count':6}).status_code==409
     with SessionLocal() as db:
         parent=JournalVolume(journal_id=journal['id'],title='Saved volume',volume='1',is_published=True);db.add(parent);db.flush()
         issue=JournalIssue(volume_id=parent.id,journal_id=journal['id'],title='Saved issue',volume='1',number='1',is_published=True,published_at=datetime.now(timezone.utc)-timedelta(days=1))
@@ -1134,7 +1154,7 @@ def test_deployment_versions_require_publication_and_preserve_immutable_preview(
     first=client.post(url,headers=headers,json=confirm)
     assert first.status_code==201, first.text
     first=first.json()
-    assert first['version']==1 and first['page_count']==4
+    assert first['version']==1 and first['page_count']==5
     assert any('Deployment requested' in message[1] for message in setup)
     assert any('Deployment request received' in message[1] for message in setup)
     assert any(item['subject'].startswith('Deployment requested:') for item in client.get('/api/v1/notifications',headers=admin).json()['items'])

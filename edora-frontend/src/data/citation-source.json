@@ -1,0 +1,45 @@
+{
+  "commit": "f7085cfce8a86b28c165d7e7607633e60104ebf4",
+  "styles": {
+    "ACM": {
+      "source": "https://raw.githubusercontent.com/citation-style-language/styles/f7085cfce8a86b28c165d7e7607633e60104ebf4/association-for-computing-machinery.csl",
+      "parent": null
+    },
+    "ACS": {
+      "source": "https://raw.githubusercontent.com/citation-style-language/styles/f7085cfce8a86b28c165d7e7607633e60104ebf4/american-chemical-society.csl",
+      "parent": null
+    },
+    "APA": {
+      "source": "https://raw.githubusercontent.com/citation-style-language/styles/f7085cfce8a86b28c165d7e7607633e60104ebf4/apa.csl",
+      "parent": null
+    },
+    "ABNT": {
+      "source": "https://raw.githubusercontent.com/citation-style-language/styles/f7085cfce8a86b28c165d7e7607633e60104ebf4/instituto-brasileiro-de-informacao-em-ciencia-e-tecnologia-abnt.csl",
+      "parent": null
+    },
+    "Chicago": {
+      "source": "https://raw.githubusercontent.com/citation-style-language/styles/f7085cfce8a86b28c165d7e7607633e60104ebf4/chicago-author-date.csl",
+      "parent": null
+    },
+    "Harvard": {
+      "source": "https://raw.githubusercontent.com/citation-style-language/styles/f7085cfce8a86b28c165d7e7607633e60104ebf4/harvard-cite-them-right.csl",
+      "parent": null
+    },
+    "IEEE": {
+      "source": "https://raw.githubusercontent.com/citation-style-language/styles/f7085cfce8a86b28c165d7e7607633e60104ebf4/ieee.csl",
+      "parent": null
+    },
+    "MLA": {
+      "source": "https://raw.githubusercontent.com/citation-style-language/styles/f7085cfce8a86b28c165d7e7607633e60104ebf4/modern-language-association.csl",
+      "parent": null
+    },
+    "Turabian": {
+      "source": "https://raw.githubusercontent.com/citation-style-language/styles/f7085cfce8a86b28c165d7e7607633e60104ebf4/dependent/turabian-notes-bibliography.csl",
+      "parent": "chicago-notes-bibliography-subsequent-author-title-17th-edition"
+    },
+    "Vancouver": {
+      "source": "https://raw.githubusercontent.com/citation-style-language/styles/f7085cfce8a86b28c165d7e7607633e60104ebf4/nlm-citation-sequence.csl",
+      "parent": null
+    }
+  }
+}

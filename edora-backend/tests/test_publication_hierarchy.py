@@ -10,17 +10,17 @@ from app.models import Editor,EditorJournal,JournalVolume,JournalIssue,JournalAr
 
 def test_multiple_issues_articles_admin_and_editor_workflow(client,prepared):
     editor,admin,journal,article,body=prepared
-    parent=client.post(f'/api/v1/editor/volumes?journal_id={journal["id"]}',headers=editor,json={"title":"Volume Seven","volume":"7","status":"Published"})
+    parent=client.post(f'/api/v1/editor/volumes?journal_id={journal["id"]}',headers=editor,json={"title":"Volume Seven","volume":"7","status":"Published","confirm_archive_active":True,"expected_active_volume_ids":[article["volume_id"]]})
     assert parent.status_code==201,parent.text
     parent=parent.json();assert parent["issue_count"]==0
     issues=[]
     for number in ["1","2"]:
-        response=client.post(f'/api/v1/editor/issues?journal_id={journal["id"]}',headers=editor,json={"title":"Issue "+number,"number":number,"volume_id":parent["id"],"status":"Published"})
+        response=client.post(f'/api/v1/admin/issues?journal_id={journal["id"]}',headers=admin,json={"title":"Issue "+number,"number":number,"volume_id":parent["id"],"status":"Published"})
         assert response.status_code==201,response.text
         issues.append(response.json())
     assert client.get(f'/api/v1/editor/volumes/{parent["id"]}',headers=editor).json()["issue_count"]==2
     new_body={**body,"title":"Article in issue two","volume_id":parent["id"],"issue_id":issues[1]["id"]}
-    created=client.post(f'/api/v1/editor/articles?journal_id={journal["id"]}',headers=editor,json=new_body)
+    created=client.post(f'/api/v1/admin/articles?journal_id={journal["id"]}',headers=admin,json=new_body)
     assert created.status_code==201,created.text
     created=created.json();assert created["issue_id"]==issues[1]["id"] and created["volume_id"]==parent["id"]
     assert client.get(f'/api/v1/admin/articles/{created["id"]}',headers=admin).status_code==200
@@ -33,7 +33,7 @@ def test_multiple_issues_articles_admin_and_editor_workflow(client,prepared):
     with SessionLocal() as db:
         doi=db.get(ArticleDoiRequest,request.json()["id"])
         assert doi.metadata_snapshot["journal_volume"]=="7" and doi.metadata_snapshot["journal_issue"]=="2"
-    assert client.delete(f'/api/v1/editor/issues/{issues[1]["id"]}?journal_id={journal["id"]}',headers=editor).status_code==409
+    assert client.delete(f'/api/v1/admin/issues/{issues[1]["id"]}?journal_id={journal["id"]}',headers=admin).status_code==409
 
 def test_issue_selection_cannot_cross_journals_or_duplicate_articles(client,prepared):
     editor,admin,journal,article,body=prepared
@@ -41,14 +41,14 @@ def test_issue_selection_cannot_cross_journals_or_duplicate_articles(client,prep
     another=client.post('/api/v1/editor/journal',headers=editor,json={'name':'Another journal','template_id':template,'new_pages':[{'title':'Home','slug':'home','content_html':'<p>Home</p>'}]}).json()
     parent=client.post(f'/api/v1/editor/volumes?journal_id={another["id"]}',headers=editor,json={"title":"Private volume","volume":"4"}).json()
     invalid=client.post(f'/api/v1/editor/issues?journal_id={journal["id"]}',headers=editor,json={"title":"Wrong issue","number":"1","volume_id":parent["id"]})
-    assert invalid.status_code==422
+    assert invalid.status_code==403
     issue=client.post(f'/api/v1/admin/issues?journal_id={another["id"]}',headers=admin,json={"title":"Issue","number":"1","volume_id":parent["id"]}).json()
     assert client.patch(f'/api/v1/editor/articles/{article["id"]}?journal_id={journal["id"]}',headers=editor,json={**body,"issue_id":issue["id"]}).status_code==404
     assert client.patch(f'/api/v1/admin/issues/{issue["id"]}?journal_id={another["id"]}',headers=admin,json={"title":"Issue","number":"1","volume_id":parent["id"],"article_ids":[article["id"]]}).status_code==404
     original=client.get('/api/v1/editor/issues',headers=editor).json()
     old=next(i for i in original if i['id']==article['issue_id'])
     duplicate=client.post(f'/api/v1/editor/issues?journal_id={journal["id"]}',headers=editor,json={"title":"Duplicate placement","number":"9","volume_id":old["volume_id"],"article_ids":[article["id"]]})
-    assert duplicate.status_code==409
+    assert duplicate.status_code==403
     assert client.get('/api/v1/admin/issues',headers=editor).status_code==403
 
 def test_archived_parent_and_hidden_volume_affect_public_feeds(client,prepared):
@@ -134,13 +134,17 @@ def test_publication_switch_preserves_archived_and_membership(client,prepared,ki
         row=db.get(model,identifier);row.is_archived=True;row.is_published=True;db.commit()
     url=f"/api/v1/editor/{kind}/{identifier}/status"
     assert client.patch(url,json={"status":"UnPublished"}).status_code==401
-    assert client.patch(url,headers=editor,json={"status":"Archived"}).status_code==422
+    if kind=="issues":
+        assert client.patch(url,headers=editor,json={"status":"UnPublished"}).status_code==403
+        assert client.patch(f"/api/v1/admin/issues/{identifier}/status",headers=admin,json={"status":"Published"}).status_code==409
+        return
+    assert client.patch(url,headers=editor,json={"status":"Invalid"}).status_code==422
     off=client.patch(url,headers=editor,json={"status":"UnPublished"})
     assert off.status_code==200,off.text
     assert off.json()["status"]=="UnPublished" and off.json()["is_archived"]
     on=client.patch(f"/api/v1/admin/{kind}/{identifier}/status",headers=admin,json={"status":"Published"})
     assert on.status_code==200,on.text
-    assert on.json()["status"]=="Archived"
+    assert on.json()["status"]=="Published"
     with SessionLocal() as db:
         assert db.get(JournalArticle,article["id"]).issue_id==article["issue_id"]
 
@@ -193,11 +197,11 @@ def test_export_archive_tree_and_article_detail_are_scoped_and_published(client,
 def test_current_feed_selects_current_volume_issue_and_all_published_articles(client,prepared):
     editor,admin,journal,article,body=prepared
     stamp=datetime.now(timezone.utc)
-    parent=client.post(f'/api/v1/editor/volumes?journal_id={journal["id"]}',headers=editor,json={"title":"Current volume","volume":"2","status":"Published","published_at":stamp.isoformat()}).json()
-    issue=client.post(f'/api/v1/editor/issues?journal_id={journal["id"]}',headers=editor,json={"title":"Issue two","volume_id":parent['id'],"number":"2","status":"Published","published_at":(stamp-timedelta(days=1)).isoformat()}).json()
+    parent=client.post(f'/api/v1/editor/volumes?journal_id={journal["id"]}',headers=editor,json={"title":"Current volume","volume":"2","status":"Published","published_at":stamp.isoformat(),"confirm_archive_active":True,"expected_active_volume_ids":[article["volume_id"]]}).json()
+    issue=client.post(f'/api/v1/admin/issues?journal_id={journal["id"]}',headers=admin,json={"title":"Issue two","volume_id":parent['id'],"number":"2","status":"Published","published_at":(stamp-timedelta(days=1)).isoformat()}).json()
     identifiers=[]
     for title in ['First article','Second article']:
-        created=client.post(f'/api/v1/editor/articles?journal_id={journal["id"]}',headers=editor,json={**body,'title':title,'volume_id':parent['id'],'issue_id':issue['id']})
+        created=client.post(f'/api/v1/admin/articles?journal_id={journal["id"]}',headers=admin,json={**body,'title':title,'volume_id':parent['id'],'issue_id':issue['id']})
         assert created.status_code==201,created.text
         identifiers.append(created.json()['id'])
     with SessionLocal() as db:

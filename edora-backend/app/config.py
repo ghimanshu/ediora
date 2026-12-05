@@ -3,6 +3,8 @@ from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
+    article_mail_poll_seconds: int = Field(default=10,ge=1,le=300)
+    bank_encryption_keys: SecretStr = SecretStr("")
     zenodo_user_agent: str = "EdoraDOI/2.0"
     zenodo_verify_resolver: bool = False
     zenodo_max_backoff_seconds: int = Field(default=3600,ge=60,le=86400)

@@ -1,0 +1,5 @@
+{
+  "subject": "Article accepted - ${journal_name}",
+  "text": "Dear ${author_name},\n\nYour paper \"${article_title}\" has been accepted for publication in ${journal_name}. Your professional acceptance letter is attached.\n\nThe article will be published after receipt and verification of APC: ${apc_currency} ${apc_amount}.\n${payment_instructions}\n\nReturn your transaction reference securely: ${payment_url}\nThis link expires in 30 days. Contact ${editor_email} if you need assistance.\n\nEditorial Office",
+  "html": "<p>Dear ${author_name},</p><h2>Your paper has been accepted</h2><p><strong>${article_title}</strong> has been accepted for publication in <strong>${journal_name}</strong>. Please find your official acceptance letter attached.</p><p>Publication will proceed after receipt and verification of the article publication charge: <strong>${apc_currency} ${apc_amount}</strong>.</p><p>${payment_instructions}</p><p><a href=\"${payment_url}\">Submit your payment transaction reference</a></p><p>The secure link expires in 30 days. For assistance contact ${editor_email}.</p>"
+}

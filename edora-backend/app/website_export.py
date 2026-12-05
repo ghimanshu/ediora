@@ -1,3 +1,4 @@
+from app.editor_board import is_board_page,board_html
 """Export static HTML/CSS plus client-side Current/Archives feeds; generation makes no network calls."""
 from html import escape
 from html.parser import HTMLParser
@@ -71,9 +72,9 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", journal.slug):
         raise ValueError("Journal has an invalid website slug")
     inactive_slugs = {p.slug for p in pages if not getattr(p,"is_active",True)}
-    copied = [PageInput(title=p.title, slug=p.slug, content_html=p.content_html) for p in pages if getattr(p,"is_active",True)]
+    copied = [PageInput(title="Editor Board" if is_board_page(p.slug,p.title) else p.title, slug=p.slug, content_html="<p>Editor Board</p>" if is_board_page(p.slug,p.title) else p.content_html) for p in pages if getattr(p,"is_active",True)]
     entries = [{"slug": p.slug, "title": "Current" if p.slug == "current" else "Archives" if p.slug == "archives" else p.title,
-                "html": p.content_html, "menu_group": next((getattr(original,"menu_group","") for original in pages if original.slug==p.slug),"")} for p in copied]
+                "html": board_html(journal.journal_info) if is_board_page(p.slug,p.title) else p.content_html, "menu_group": next((getattr(original,"menu_group","") for original in pages if original.slug==p.slug),"")} for p in copied]
     for slug, title in (("current", "Current"), ("archives", "Archives")):
         if slug not in inactive_slugs and not any(p["slug"] == slug for p in entries):
             entries.append({"slug": slug, "title": title, "html": f"<h1>{title}</h1>"})
@@ -104,7 +105,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
     prefix = f"/{editor_code}/{journal.slug}"
     sidebar = layout.menu_position != "top"
     columns = "220px minmax(0,1fr)" if layout.menu_position == "left" else "minmax(0,1fr) 220px" if sidebar else "minmax(0,1fr)"
-    hierarchy_css=""".journal-archive-volume,.journal-archive-issue{border:1px solid #00000020;border-radius:7px;margin:12px 0}.journal-archive-volume>summary,.journal-archive-issue>summary{cursor:pointer;padding:12px 16px;display:flex;align-items:baseline;gap:12px;background:#00000003}.journal-archive-volume>summary::before,.journal-archive-issue>summary::before{content:"+"}.journal-archive-volume[open]>summary::before,.journal-archive-issue[open]>summary::before{content:"-"}.journal-archive-volume summary small{margin-left:auto;white-space:nowrap;opacity:.65}.journal-archive-volume>.journal-archive-issue{margin:12px 16px}.journal-archive-issue>.journal-article-list{padding:0 16px}.journal-article-list h3{font:600 16px/1.4 system-ui,sans-serif;margin:0 0 5px}.journal-article-pages{font-size:12px;white-space:nowrap;opacity:.75}.journal-current-issue-title{font:600 17px/1.4 system-ui,sans-serif}.journal-article-actions{display:flex;gap:10px;margin:20px 0}.journal-article-detail h1{font-size:30px}.journal-article-detail h2{font-size:18px;margin:24px 0 8px}.journal-article-text{white-space:pre-wrap}.journal-article-context{font-size:13px;opacity:.75}.journal-detail-authors{font-size:16px}@media(max-width:550px){.journal-archive-volume>summary,.journal-archive-issue>summary{flex-wrap:wrap;gap:8px}.journal-archive-volume>.journal-archive-issue{margin:8px}.journal-article-pages{white-space:normal}}"""
+    hierarchy_css=""".editor-board-category{margin:24px 0 30px}.editor-board-category-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 0 10px;border-bottom:2px solid #294b4033;margin-bottom:14px}.editor-board-category-heading h2{font:650 18px/1.4 system-ui,sans-serif;margin:0;color:inherit}.editor-board-category-heading>span{font:12px/1.5 system-ui,sans-serif;opacity:.65;white-space:nowrap}.editor-board-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.editor-board-grid>.editor-board-card{min-width:0;padding:16px 18px;border:1px solid #294b4020;border-radius:7px;background:#00000002}.editor-board-card h3{font:650 17px/1.4 system-ui,sans-serif;margin:0 0 10px;color:inherit}.editor-board-card p{font:13px/1.65 system-ui,sans-serif;margin:4px 0;overflow-wrap:anywhere}.editor-board-email a{text-underline-offset:3px}@media(max-width:750px){.editor-board-grid{grid-template-columns:1fr}.editor-board-category-heading h2{font-size:16px}.editor-board-grid>.editor-board-card{padding:14px}}.citation-formats{margin:10px 0;font:13px/1.6 system-ui,sans-serif}.citation-formats label{display:flex;align-items:center;gap:8px}.citation-formats select{padding:5px 8px;border:1px solid #bdcdc4;border-radius:5px;background:white;color:#243b36;font:inherit}.citation-text{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;background:#00000004}.journal-announcement{padding:18px 0;border-bottom:1px solid #00000020}.journal-announcement h2{font-size:20px;margin:0 0 6px}.editor-board-card{padding:16px 0;border-bottom:1px solid #00000020}.editor-board-card h2{font-size:20px;margin:0 0 6px}.editor-board-card p{margin:4px 0;font-size:14px}.journal-archive-volume,.journal-archive-issue{border:1px solid #00000020;border-radius:7px;margin:12px 0}.journal-archive-volume>summary,.journal-archive-issue>summary{cursor:pointer;padding:12px 16px;display:flex;align-items:baseline;gap:12px;background:#00000003}.journal-archive-volume>summary::before,.journal-archive-issue>summary::before{content:"+"}.journal-archive-volume[open]>summary::before,.journal-archive-issue[open]>summary::before{content:"-"}.journal-archive-volume summary small{margin-left:auto;white-space:nowrap;opacity:.65}.journal-archive-volume>.journal-archive-issue{margin:12px 16px}.journal-archive-issue>.journal-article-list{padding:0 16px}.journal-article-list h3{font:600 16px/1.4 system-ui,sans-serif;margin:0 0 5px}.journal-article-pages{font-size:12px;white-space:nowrap;opacity:.75}.journal-current-issue-title{font:600 17px/1.4 system-ui,sans-serif}.journal-article-actions{display:flex;gap:10px;margin:20px 0}.journal-article-detail h1{font-size:30px}.journal-article-detail h2{font-size:18px;margin:24px 0 8px}.journal-article-text{white-space:pre-wrap}.journal-article-context{font-size:13px;opacity:.75}.journal-detail-authors{font-size:16px}@media(max-width:550px){.journal-archive-volume>summary,.journal-archive-issue>summary{flex-wrap:wrap;gap:8px}.journal-archive-volume>.journal-archive-issue{margin:8px}.journal-article-pages{white-space:normal}}"""
     styles = [CSS + hierarchy_css + ".journal-live-feed{margin-top:24px}.journal-feed-issue{margin:24px 0}.journal-feed-article{padding:16px 0;border-top:1px solid #00000020}.journal-feed-article h4{font-size:18px;margin:0 0 8px}.journal-feed-controls{display:flex;gap:10px}.journal-feed-controls button{font:inherit;padding:8px 14px;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;cursor:pointer}", f".site{{--columns:{columns}}}"]
     main = [section for section in layout.sections if section.type != "menu"]
     content_row = next(i + 1 for i, section in enumerate(main) if section.type == "content")
@@ -112,13 +113,20 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
         row = index + 1 if not sidebar else content_row if section.type == "menu" else main.index(section) + 1
         column = "1 / -1" if not sidebar or section.type not in {"menu", "content"} else "1" if (section.type == "menu") == (layout.menu_position == "left") else "2"
         styles.append(f".section-{section.type}{{grid-row:{row};grid-column:{column};background:{section.background_color};color:{section.text_color}}}")
+    styles.append(".journal-logo{display:block;max-width:240px;max-height:100px;width:auto;height:auto;object-fit:contain;margin-bottom:12px}")
     folder = journal.slug
     output = BytesIO()
     total_bytes = 0
     with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
+        logo = getattr(journal,"logo_data_url",None)
+        if logo:
+            import base64
+            archive.writestr(f"{folder}/assets/journal-logo.png",base64.b64decode(logo.split(",",1)[1],validate=True))
         archive.writestr(f"{folder}/assets/styles.css", "\n".join(styles))
         config = {"api_origin": api_origin, "editor_code": editor_code, "journal_slug": journal.slug,"article_page":files[article_slug]}
         archive.writestr(f"{folder}/assets/journal-config.js", "// Set api_origin to your running frontend application's HTTPS origin.\nwindow.EDORA_JOURNAL = Object.freeze(" + json.dumps(config) + ");\n")
+        for asset in ("citeproc.js","citation-styles.js","citation-runtime.js","CITATION_LICENSE.txt","journal-announcements.js"):
+            archive.writestr(f"{folder}/assets/{asset}",(Path(__file__).parent/"static"/asset).read_text(encoding="utf-8"))
         archive.writestr(f"{folder}/assets/journal-feed.js", (Path(__file__).parent / "static/journal-feed.js").read_text(encoding="utf-8"))
         archive.writestr(f"{folder}/assets/journal-submission.js", (Path(__file__).parent / "static/journal-submission.js").read_text(encoding="utf-8"))
         archive.writestr(f"{folder}/assets/journal-info.js", (Path(__file__).parent / "static/journal-info.js").read_text(encoding="utf-8"))
@@ -137,7 +145,10 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
             if page["slug"] in {"current", "archives", article_slug}:
                 content = re.sub(r"^\s*<h1\b[^>]*>[\s\S]*?</h1>", "", content, count=1, flags=re.IGNORECASE)
                 content += f'<section class="journal-live-feed" data-journal-feed="{"article" if page["slug"]==article_slug else page["slug"]}" aria-label="Published issues and articles"><noscript>Enable JavaScript to load published issues and articles.</noscript></section>'
-                scripts += '<script defer src="assets/journal-feed.js"></script>'
+                scripts += '<script defer src="assets/citeproc.js"></script><script defer src="assets/citation-styles.js"></script><script defer src="assets/citation-runtime.js"></script><script defer src="assets/journal-feed.js"></script>'
+            if page["slug"]=="announcements":
+                content+='<section data-journal-announcements><noscript>Enable JavaScript to load announcements.</noscript></section>'
+                scripts+='<script defer src="assets/journal-announcements.js"></script>'
             if page["slug"] in {"submission", "submissions"}:
                 content = re.sub(r'<a\b[^>]*href="mailto:[^"]*"[^>]*>[\s\S]*?</a>', "", content, flags=re.IGNORECASE)
                 content += '<section data-journal-submission><noscript>Enable JavaScript to submit your manuscript.</noscript></section>'
@@ -175,7 +186,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
                     body = '<article class="journal-main-content">' + content + "</article>"
                     show_submissions = layout.show_submissions if layout.show_submissions is not None else layout.show_journal_info
                     if layout.show_journal_info or show_submissions or layout.show_downloads:
-                        labels = [("editor_in_chief", "EiC"), ("frequency", "Frequency"), ("final_decision", "Final decision"), ("acceptance_rate", "Acceptance rate"), ("plagiarism", "Plagiarism"), ("language", "Language"), ("review_process", "Review process"), ("open_access", "Open access"), ("copyright", "Copyright"), ("eissn", "eISSN")]
+                        labels = [("journal_level", "Level"), ("editor_in_chief", "EiC"), ("frequency", "Frequency"), ("final_decision", "Final decision"), ("acceptance_rate", "Acceptance rate"), ("plagiarism", "Plagiarism"), ("language", "Language"), ("review_process", "Review process"), ("open_access", "Access"), ("copyright", "Copyright"), ("eissn", "eISSN")]
                         info = journal.journal_info or {}
                         rows = "".join(f"<div><dt>{escape(label)}</dt><dd>{escape(str(info[key]))}</dd></div>" for key, label in labels if info.get(key))
                         details = "<dl>" + rows + "</dl>" if rows else "<p>Journal details will appear here.</p>"
@@ -195,7 +206,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
                         name = str((journal.journal_info or {}).get("editor_in_chief", "")).strip()
                         hidden = "" if name else " hidden"
                         chief = '<div class="journal-header-chief" data-editor-in-chief' + hidden + '><strong>Editor-in-Chief:</strong><span data-editor-in-chief-value>' + escape(name) + '</span></div>'
-                    body = '<div class="journal-site-header"><div class="journal-site-brand"><h2>' + escape(section.title) + '</h2><p class="section-text">' + escape(section.content) + '</p></div>' + chief + '</div>'
+                    body = '<div class="journal-site-header"><div class="journal-site-brand">' + ('<img class="journal-logo" src="assets/journal-logo.png" alt="' + escape(journal.name,quote=True) + ' logo">' if logo else '') + '<h2>' + escape(section.title) + '</h2><p class="section-text">' + escape(section.content) + '</p></div>' + chief + '</div>'
                 else:
                     body = f'<h2>{escape(section.title)}</h2><p class="section-text">{escape(section.content)}</p>'
                 sections.append(f'<section class="section section-{section.type}">{body}</section>')

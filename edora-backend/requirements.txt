@@ -13,3 +13,6 @@ nh3>=0.3.7,<0.4
 
 pypdf>=6.1,<7
 reportlab>=4.4,<5
+
+cryptography>=46,<47
+pillow>=11.3,<12

@@ -1,0 +1,5 @@
+{
+  "subject": "Deployment request received: ${journal_name} V${version}",
+  "text": "Your request for ${journal_name} V${version}, with ${page_count} live pages, has been sent to the admin for review.\nView: ${journal_url}",
+  "html": "<div style=\"white-space:pre-wrap;line-height:1.7\">Your request for ${journal_name} V${version}, with ${page_count} live pages, has been sent to the admin for review.\nView: ${journal_url}</div>\n<p style=\"margin-top:24px\"><a style=\"display:inline-block;padding:10px 16px;background:#214d3e;color:white;text-decoration:none;border-radius:5px\" href=\"${journal_url}\">View your journal</a></p>"
+}

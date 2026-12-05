@@ -36,6 +36,8 @@ app.include_router(router)
 app.include_router(template_router)
 app.include_router(page_router)
 app.include_router(journal_router)
+from app.account_routes import router as account_router
+app.include_router(account_router)
 app.include_router(public_journal_router)
 app.include_router(admin_journal_router)
 app.include_router(journal_feed_router)
@@ -59,3 +61,9 @@ from app.publication_hierarchy import router as hierarchy_router
 from app.admin_publication_routes import router as admin_publication_router
 app.include_router(hierarchy_router)
 app.include_router(admin_publication_router)
+
+from app.announcement_routes import router as announcement_router
+app.include_router(announcement_router)
+
+from app.article_workflow import router as article_workflow_router
+app.include_router(article_workflow_router)

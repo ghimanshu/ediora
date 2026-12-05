@@ -74,7 +74,7 @@ def test_export_wires_live_current_and_archives_javascript():
         assert '/api/journal/' in runtime and 'credentials:"omit"' in runtime.replace(' ', '')
         assert 'url.searchParams.set("editor_code"' in runtime and 'url.searchParams.set("journal_slug"' in runtime
         assert '.innerHTML' not in runtime
-        assert "article.how_to_cite" in runtime and "How to Cite" in runtime
+        assert "article.citation_metadata" in runtime and "How to Cite" in runtime
         for kind in ("current", "archives"):
             html = archive.read(f"journal/{kind}.html").decode()
             assert f'data-journal-feed="{kind}"' in html
@@ -131,7 +131,7 @@ def test_export_submission_form_uses_internal_website_api():
         script=archive.read("submit/assets/journal-submission.js").decode()
         assert "/api/journal/submission" in script and "captcha_answer" in script
         assert "pdf_base64" in script and '.innerHTML' not in script
-        assert "how_to_cite" in script and "How to Cite (optional)" in script
+        assert "How to Cite (optional)" not in script
         assert 'href="submission.html"' in archive.read("submit/index.html").decode()
 
 def test_all_exported_pages_load_cached_live_journal_information():

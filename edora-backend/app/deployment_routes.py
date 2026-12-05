@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session as DBSession
 from app.database import get_db
-from app.models import JournalDeployment, EditorJournal, EditorJournalPage, Editor, JournalIssue, JournalArticle, now
+from app.models import JournalVolume, JournalDeployment, EditorJournal, EditorJournalPage, Editor, JournalIssue, JournalArticle, now
 from app.journal_routes import own_journal, editor_account, journal_output
 from app.routes import current_admin
 from app import routes
@@ -22,6 +22,7 @@ from app.website_export import build_website_zip
 from app.journal_feed_routes import issue_conditions, serialize_issues, archived_condition
 from app.config import settings
 from app.notifications import notify
+from app.email_templates import render_email
 from app.journal_schemas import JournalOutput
 
 logger = logging.getLogger(__name__)
@@ -29,7 +30,7 @@ logger = logging.getLogger(__name__)
 router=APIRouter(prefix="/api/v1")
 class Confirmation(BaseModel):
     expected_updated_at: datetime
-    expected_page_count: int = Field(ge=0,le=103)
+    expected_page_count: int = Field(ge=0,le=105)
     model_config=ConfigDict(extra="forbid")
 
 
@@ -38,7 +39,7 @@ def summary(row):
 
 def frozen_zip(db,journal,pages,editor):
     data=build_website_zip(journal,pages,editor.public_code,settings.frontend_url,editor.email)
-    issues=db.scalars(select(JournalIssue).where(*issue_conditions(journal.id)).order_by(JournalIssue.published_at.desc(),JournalIssue.id.desc())).all()
+    issues=db.scalars(select(JournalIssue).join(JournalVolume,JournalVolume.id==JournalIssue.volume_id).where(*issue_conditions(journal.id)).order_by(JournalVolume.published_at.desc().nullslast(),JournalVolume.id.desc(),JournalIssue.period_start.desc().nullslast(),JournalIssue.published_at.desc(),JournalIssue.id.desc())).all()
     archive_ids=set(db.scalars(select(JournalIssue.id).where(JournalIssue.journal_id==journal.id,archived_condition())).all())
     current=next((issue for issue in issues if issue.id not in archive_ids),None)
     archived=[issue for issue in issues if issue.id in archive_ids]
@@ -59,6 +60,11 @@ def frozen_zip(db,journal,pages,editor):
             blocks.append('<section><h2>'+escape(issue["title"])+ ' <small>Vol. '+escape(issue["volume"])+ ' No. '+escape(issue["number"])+ '</small></h2><h3>Articles</h3>'+"".join(articles)+'</section>')
         return "".join(blocks) or '<p>No published volumes available in this version.</p>'
     feeds={"current":feed([current] if current else []),"archives":feed(archived)}
+    from app.models import JournalAnnouncement
+    stamp=now().date()
+    announcements=db.scalars(select(JournalAnnouncement).where(JournalAnnouncement.journal_id==journal.id,JournalAnnouncement.start_date<=stamp,JournalAnnouncement.end_date>=stamp).order_by(JournalAnnouncement.start_date.desc(),JournalAnnouncement.id.desc())).all()
+    announcement_html="".join('<article class="journal-announcement"><h2>'+escape(item.title)+'</h2><p>'+str(item.start_date)+' - '+str(item.end_date)+'</p>'+item.content_html+'</article>' for item in announcements) or '<p>No active announcements in this version.</p>'
+
     out=BytesIO()
     with ZipFile(BytesIO(data)) as source,ZipFile(out,"w",ZIP_DEFLATED) as target:
         root=journal.slug+"/"
@@ -73,6 +79,7 @@ def frozen_zip(db,journal,pages,editor):
                 html=re.sub(r'<script\b[^>]*>.*?</script>', '',html,flags=re.S)
                 for kind,content in feeds.items():
                     html=re.sub(r'<section class="journal-live-feed" data-journal-feed="'+kind+r'"[^>]*>.*?</section>',lambda match:content,html,flags=re.S)
+                html=re.sub(r'<section data-journal-announcements>.*?</section>',lambda match:announcement_html,html,flags=re.S)
                 html=re.sub(r'<section data-journal-submission>.*?</section>','<p>Submission form is disabled in this saved deployment preview.</p>',html,flags=re.S)
                 payload=html.encode()
             target.writestr(name[len(root):],payload)
@@ -81,15 +88,13 @@ def frozen_zip(db,journal,pages,editor):
 
 def notify_admin(email, journal_name, version, count, editor_name, journal_id, request_id):
     try:
-        routes.send_email(email, f"Deployment requested: {journal_name} V{version}",
-                          f"{editor_name} requested deployment of {journal_name} V{version}, with {count} live pages. Review: {settings.frontend_url}/admin/editor-journals/{journal_id}")
+        routes.send_email(email,*render_email("deployment_requested",{"journal_name":journal_name,"version":version,"page_count":count,"editor_name":editor_name,"review_url":f"{settings.frontend_url}/admin/editor-journals/{journal_id}"}))
     except Exception:
         logger.warning("Deployment request %s saved; admin email delivery failed", request_id)
 
 def notify_requester(email, journal_name, version, count, journal_id):
     try:
-        routes.send_email(email, f"Deployment request received: {journal_name} V{version}",
-                          f"Your request for {journal_name} V{version}, with {count} live pages, has been sent to the admin for review. View: {settings.frontend_url}/dashboard/journal/{journal_id}")
+        routes.send_email(email,*render_email("deployment_received",{"journal_name":journal_name,"version":version,"page_count":count,"journal_url":f"{settings.frontend_url}/dashboard/journal/{journal_id}"}))
     except Exception:
         logger.warning("Deployment requester email delivery failed for journal %s", journal_id)
 
@@ -102,6 +107,10 @@ def editor_history(journal_id:int=Query(gt=0),editor:Editor=Depends(editor_accou
 def request_deployment(data:Confirmation,background_tasks:BackgroundTasks,journal_id:int=Query(gt=0),editor:Editor=Depends(editor_account),db:DBSession=Depends(get_db)):
     journal=own_journal(db,editor.id,journal_id)
     if journal.status!="Published": raise HTTPException(409,"Publish the journal before requesting deployment")
+    from app.journal_schemas import require_publishable_journal
+    require_publishable_journal(journal)
+    from app.editor_board import lock_editorial_identity,ensure_board_page
+    lock_editorial_identity(journal);ensure_board_page(db,journal);db.flush()
     # Compare the displayed revision after locking the journal; never snapshot unseen edits.
     if journal.updated_at.replace(tzinfo=None)!=data.expected_updated_at.astimezone(timezone.utc).replace(tzinfo=None):
         raise HTTPException(409,"Journal changed; refresh and confirm the latest version")

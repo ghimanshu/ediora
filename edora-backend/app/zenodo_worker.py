@@ -18,6 +18,7 @@ from app.doi_service import ACTIVE, event, validate_snapshot, queue_mail
 from app.doi_pdf import prepare_pdf
 from app.notifications import notify, notify_admins
 from app import routes
+from app.email_templates import render_email
 
 logger=logging.getLogger(__name__)
 ORIGINS={"production":"https://zenodo.org","sandbox":"https://sandbox.zenodo.org"}
@@ -191,7 +192,7 @@ def complete(db,row):
     notify(db,owner,label,body,"/dashboard/articles");notify_admins(db,label,body,"/admin/doi-requests")
     recipients=list(db.scalars(select(Editor.email).where(Editor.role=="super_admin",Editor.is_active.is_(True))).all())
     if row.environment=="production" and row.operation!="metadata_correction": recipients.append(owner.email)
-    queue_mail(db,recipients,label,body)
+    queue_mail(db,recipients,label,body,template_name="doi_corrected" if row.operation=="metadata_correction" else "doi_registered" if row.environment=="production" else "doi_sandbox_completed",template_context={"article_title":article.title,"doi_url":row.doi_url,"record_url":row.record_url,"review_url":settings.frontend_url+"/admin/doi-requests"})
     return owner.email,label,body
 
 def process_one(transport=None):
@@ -231,7 +232,7 @@ def process_one(transport=None):
                     article=db.get(JournalArticle,current.article_id);journal=db.get(EditorJournal,article.journal_id);owner=db.get(Editor,journal.editor_id)
                     subject="DOI prepared for admin review";body=f'Article: {article.title}. Request #{current.id}. The reserved DOI is not active yet.'
                     notify(db,owner,subject,body,"/dashboard/articles");notify_admins(db,subject,body,"/admin/doi-requests")
-                    queue_mail(db,db.scalars(select(Editor.email).where(Editor.role=="super_admin",Editor.is_active.is_(True))).all(),subject,body)
+                    queue_mail(db,db.scalars(select(Editor.email).where(Editor.role=="super_admin",Editor.is_active.is_(True))).all(),subject,body,template_name="doi_prepared",template_context={"article_title":article.title,"request_id":current.id,"reserved_doi":current.reserved_doi,"review_url":settings.frontend_url+"/admin/doi-requests"})
                     current.history=[*current.history,{"status":current.status,"code":"PREPARATION_NOTIFIED","hash":current.prepared_sha256,"at":now().isoformat()}]
                     row.history=current.history
             if complete_record:
@@ -411,12 +412,14 @@ def deliver_email():
         email=db.scalar(select(DoiEmailOutbox).where(DoiEmailOutbox.sent_at.is_(None),DoiEmailOutbox.next_attempt_at<=now()).order_by(DoiEmailOutbox.id).with_for_update(skip_locked=True).limit(1))
         if not email: return False
         recipient_account=db.scalar(select(Editor).where(Editor.email==email.recipient))
-        if recipient_account and recipient_account.role=="editor" and email.subject!="DOI registered":
+        if recipient_account and recipient_account.role=="editor" and not (email.template_name=="doi_registered" or (not email.template_name and email.subject=="DOI registered")):
             # Cancel older queued workflow mail as well as filtering newly queued recipients.
             db.delete(email);db.commit();return True
         email.attempts+=1;email.next_attempt_at=now()+timedelta(minutes=5)
-        identifier=email.id;recipient=email.recipient;subject=email.subject;body=email.body;db.commit()
-    try: routes.send_email(recipient,subject,body)
+        identifier=email.id;recipient=email.recipient;subject=email.subject;body=email.body;template_name=email.template_name;template_context=email.template_context;db.commit()
+    try:
+        subject,body=render_email(template_name or "legacy_doi",template_context if template_name else {"subject":subject,"body":body})
+        routes.send_email(recipient,subject,body)
     except Exception: return True
     with SessionLocal() as db:
         email=db.get(DoiEmailOutbox,identifier);email.sent_at=now();db.commit()

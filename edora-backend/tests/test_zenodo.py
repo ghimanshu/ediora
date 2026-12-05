@@ -4,7 +4,7 @@ import pytest
 import httpx
 from pydantic import SecretStr
 from sqlalchemy import select
-from test_api import setup, client, authenticate, auth_headers, SessionLocal
+from test_api import complete_journal_info, setup, client, authenticate, auth_headers, SessionLocal
 from app.config import settings
 from app.models import ArticleDoiRequest, JournalArticle, Notification, Editor
 from app.seed_admin import seed_admin
@@ -26,6 +26,7 @@ def prepared(client,setup,monkeypatch):
     editor=auth_headers(client,authenticate(client,setup))
     template=client.get('/api/v1/templates',headers=editor).json()[0]['id']
     journal=client.post('/api/v1/editor/journal',headers=editor,json={'name':'DOI journal','template_id':template,'new_pages':[{'title':'Home','slug':'home','content_html':'<p>Home</p>'}]}).json()
+    complete_journal_info(client,editor,journal["id"])
     client.patch(f'/api/v1/editor/journal/status?journal_id={journal["id"]}',headers=editor,json={'status':'Published'})
     volume=client.post(f'/api/v1/editor/volumes?journal_id={journal["id"]}',headers=editor,json={'title':'One','volume':'1','status':'Published','published_at':(datetime.now(timezone.utc)-timedelta(days=2)).isoformat()}).json()
     import base64

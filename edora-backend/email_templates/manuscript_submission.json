@@ -1,0 +1,5 @@
+{
+  "subject": "New manuscript submission - ${journal_name}",
+  "text": "Journal: ${journal_name}\nReference: ${submission_id}\nSubmitted by: ${submitter_name} <${submitter_email}>\nArticle: ${article_title}\nAuthors: ${authors}\n\nHow to Cite:\n${how_to_cite}\n\nAbstract / message:\n${abstract}",
+  "html": "<div style=\"white-space:pre-wrap;line-height:1.7\">Journal: ${journal_name}\nReference: ${submission_id}\nSubmitted by: ${submitter_name} &lt;${submitter_email}&gt;\nArticle: ${article_title}\nAuthors: ${authors}\n\nHow to Cite:\n${how_to_cite}\n\nAbstract / message:\n${abstract}</div>"
+}

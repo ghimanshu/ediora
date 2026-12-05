@@ -34,7 +34,10 @@
       info.appendChild(el("p", (article.authors || []).join(", "), "journal-article-authors"));
       row.appendChild(info);
       row.appendChild(el("span", article.pages ? "Pages " + article.pages : "Pages not provided", "journal-article-pages"));
-      list.appendChild(row);
+      var group=el("div");group.appendChild(row);
+      var details=el("details",null,"article-citation");details.appendChild(el("summary","How to Cite"));
+      if(window.EdoraCitations)details.appendChild(window.EdoraCitations.createSelector(article.citation_metadata));
+      group.appendChild(details);list.appendChild(group);
     });
     return list;
   }
@@ -82,10 +85,13 @@
     var pdf = external("View PDF", article.article_url); if (pdf) actions.appendChild(pdf);
     var doi = typeof article.doi_url === "string" && article.doi_url.indexOf("https://doi.org/") === 0 ? external("DOI", article.doi_url) : null;
     if (doi) actions.appendChild(doi); result.appendChild(actions);
-    [["Abstract", article.abstract], ["How to Cite", article.how_to_cite]].forEach(function (pair) {
+    [["Abstract", article.abstract]].forEach(function (pair) {
       var section = el("section"); section.appendChild(el("h2", pair[0]));
       section.appendChild(el("p", pair[1] || "Not provided.", "journal-article-text")); result.appendChild(section);
     });
+    var citation = el("section"); citation.appendChild(el("h2", "How to Cite"));
+    if (window.EdoraCitations) citation.appendChild(window.EdoraCitations.createSelector(article.citation_metadata));
+    result.appendChild(citation);
     return result;
   }
   Array.prototype.forEach.call(document.querySelectorAll("[data-journal-feed]"), function (root) {

@@ -1,0 +1,5 @@
+{
+  "subject": "DOI metadata corrected",
+  "text": "Article: ${article_title}. ${doi_url}\nReview: ${review_url}",
+  "html": "<div style=\"white-space:pre-wrap;line-height:1.7\">Article: ${article_title}. ${doi_url}\nReview: ${review_url}</div>\n<p style=\"margin-top:24px\"><a style=\"display:inline-block;padding:10px 16px;background:#214d3e;color:white;text-decoration:none;border-radius:5px\" href=\"${doi_url}\">View corrected DOI</a></p>"
+}

@@ -11,6 +11,7 @@ const groups = [
     { href: "/admin/pages", title: "Pages", detail: "Manage web pages", icon: "pages" },
   ] },
   { title: "Publishing", items: [
+    {href:"/admin/announcements",title:"Announcements",detail:"Manage journal announcements",icon:"pages"},
     { href: "/admin/editor-journals", title: "Journal", detail: "View editor journals", icon: "pages" },
     { href: "/admin/volumes", title: "Volumes", detail: "Manage journal volumes", icon: "templates" },
     { href: "/admin/issues", title: "Issues", detail: "Manage volume issues", icon: "pages" },

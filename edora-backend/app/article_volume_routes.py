@@ -38,7 +38,11 @@ class ArticleInput(BaseModel):
         return [name.strip() for name in names]
 
 class ArticleOutput(BaseModel):
+    workflow_status: str = "Legacy"
+    has_word: bool = False
+    article_number: str = ""
     doi_status: str = "Not requested"
+    citation_metadata: dict = {}
     article_version: int = 1
     source_article_id: int | None = None
     doi_metadata: DoiMetadata = Field(default_factory=DoiMetadata)
@@ -66,13 +70,14 @@ class ArticleOutput(BaseModel):
     pdf_size: int
 
 def article_output(db, article, journal_name=None):
+    from app.citations import citation_metadata
     issue = db.get(JournalIssue, article.issue_id) if article.issue_id else None
     volume = db.get(JournalVolume,issue.volume_id) if issue else None
     from app.config import settings
     from app.doi_service import editor_status
     registration=db.scalar(select(ArticleDoiRequest).where(ArticleDoiRequest.article_id==article.id,ArticleDoiRequest.environment==settings.zenodo_environment).order_by(ArticleDoiRequest.id.desc()).limit(1))
     doi_status="Registered" if article.doi else editor_status(registration)
-    return {"doi_status":doi_status,"article_version":article.article_version,"source_article_id":article.source_article_id,"doi_metadata": article.doi_metadata or {}, "doi": article.doi, "doi_url": "https://doi.org/"+article.doi if article.doi else None, "status": article.status, "submitter_name": article.submitter_name, "submitter_email": article.submitter_email, "notification_sent": article.notification_sent, "journal_name": journal_name if journal_name is not None else db.get(EditorJournal, article.journal_id).name, "created_at": article.created_at, "id": article.id, "journal_id": article.journal_id, "title": article.title, "authors": article.authors,
+    return {"workflow_status":article.workflow_status,"has_word":article.workflow_status!="Legacy","article_number":article.article_number,"citation_metadata":citation_metadata(db,article),"doi_status":doi_status,"article_version":article.article_version,"source_article_id":article.source_article_id,"doi_metadata": article.doi_metadata or {}, "doi": article.doi, "doi_url": "https://doi.org/"+article.doi if article.doi else None, "status": article.status, "submitter_name": article.submitter_name, "submitter_email": article.submitter_email, "notification_sent": article.notification_sent, "journal_name": journal_name if journal_name is not None else db.get(EditorJournal, article.journal_id).name, "created_at": article.created_at, "id": article.id, "journal_id": article.journal_id, "title": article.title, "authors": article.authors,
             "how_to_cite": article.how_to_cite, "abstract": article.abstract, "is_published": article.is_published, "volume_id": volume.id if volume else None,"issue_id":article.issue_id,"issue_title":issue.title if issue else None,"issue_number":issue.number if issue else None,
             "volume_title": volume.title if volume else None, "has_pdf": article.pdf_size > 0, "pdf_size": article.pdf_size}
 
@@ -82,7 +87,17 @@ def find_article(db, journal_id, article_id):
         raise HTTPException(404, "Article not found")
     return article
 
+def require_payment_before_publication(article):
+    if article.workflow_status not in {None,"Legacy","PaymentVerified"}:
+        raise HTTPException(409,"Accept the manuscript and verify APC payment before publishing")
+
 def set_article_data(article, data, creating=False):
+    if not creating and article.workflow_status in {"AwaitingPayment","PaymentReview"}:
+        raise HTTPException(409,"Complete payment review before editing this accepted manuscript")
+    if not creating and article.workflow_status not in {None,"Legacy"} and data.authors!=article.authors:
+        raise HTTPException(422,"Author names must match the submitted author contact details")
+    if not creating and article.accepted_at and data.title!=article.title:
+        raise HTTPException(409,"The accepted title is recorded in the acceptance letter and cannot be changed")
     if creating and not data.pdf_base64:
         raise HTTPException(422, "Upload a PDF for the new article")
     if data.pdf_base64 is not None:
@@ -98,6 +113,7 @@ def set_article_data(article, data, creating=False):
         article.pdf_filename = "article.pdf"
         article.pdf_size = len(pdf)
     status = data.status or ("Published" if data.is_published else "UnPublished")
+    if status == "Published": require_payment_before_publication(article)
     if status == "Published" and not article.pdf_size:
         raise HTTPException(422, "Add a PDF before publishing this article")
     excluded = {"pdf_base64", "status", "is_published", "volume_id", "issue_id"}
@@ -110,7 +126,21 @@ def set_article_data(article, data, creating=False):
     article.status = status
     article.is_published = status == "Published"
 
-def assign_article_issue(db,journal,article,data):
+def assign_article_issue(db,journal,article,data,automatic=False):
+    if automatic and (({"volume_id","issue_id"}&data.model_fields_set) or ("doi_metadata" in data.model_fields_set and article.issue_id)):
+        from app.automatic_issues import automatic_issue
+        requested=db.get(JournalIssue,data.issue_id) if data.issue_id else (db.get(JournalIssue,article.issue_id) if article.issue_id and "volume_id" not in data.model_fields_set and "issue_id" not in data.model_fields_set else None)
+        if data.issue_id and (not requested or requested.journal_id!=journal.id): raise HTTPException(404,"Issue not found in this journal")
+        identifier=data.volume_id or (requested.volume_id if requested else None)
+        parent=db.get(JournalVolume,identifier) if identifier else None
+        if identifier and (not parent or parent.journal_id!=journal.id): raise HTTPException(404,"Volume not found in this journal")
+        target=automatic_issue(db,journal,parent,(article.doi_metadata or {}).get("publication_date")) if parent else None
+        if data.issue_id and (not target or data.issue_id!=target.id): raise HTTPException(422,"Issue is detected automatically from the journal frequency and article publication date")
+        if article.issue_id!=(target.id if target else None):
+            article.issue_id=target.id if target else None
+            last=db.scalar(select(func.max(JournalArticle.position)).where(JournalArticle.issue_id==target.id)) if target else None
+            article.position=last+1 if last is not None else 0
+        return
     if "issue_id" in data.model_fields_set:
         target=db.get(JournalIssue,data.issue_id) if data.issue_id else None
         if data.issue_id and (not target or target.journal_id!=journal.id): raise HTTPException(404,"Issue not found in this journal")
@@ -159,7 +189,7 @@ def create_article(data: ArticleInput, journal_id: int = Query(gt=0), editor: Ed
     journal = journal_for(db, editor, journal_id)
     article = JournalArticle(journal_id=journal.id, issue_id=None, pdf_size=0)
     set_article_data(article, data, creating=True)
-    assign_article_issue(db, journal, article, data)
+    assign_article_issue(db, journal, article, data,automatic=editor.role!="super_admin")
     db.add(article)
     journal.updated_at = now()
     db.commit()
@@ -173,7 +203,7 @@ def edit_article(article_id: int, data: ArticleInput, journal_id: int = Query(gt
     if article.doi or db.scalar(select(ArticleDoiRequest.id).where(ArticleDoiRequest.article_id==article.id,or_(ArticleDoiRequest.status.in_([*ACTIVE,"UNCERTAIN"]),and_(ArticleDoiRequest.status.in_(["FAILED","INVALIDATED"]),ArticleDoiRequest.checkpoint.in_(["PUBLISHING","VERIFYING","ZENODO_PUBLISHED","CORRECTION_PUBLISHING","CORRECTION_VERIFYING"]))))):
         raise HTTPException(409,"Article is queued, unresolved, or DOI-registered. Resolve the DOI request before changing its approved content.")
     set_article_data(article, data)
-    assign_article_issue(db, journal, article, data)
+    assign_article_issue(db, journal, article, data,automatic=editor.role!="super_admin")
     from app.doi_service import event
     for request in db.scalars(select(ArticleDoiRequest).where(ArticleDoiRequest.article_id==article.id,ArticleDoiRequest.status.in_(["REQUESTED","READY_TO_PUBLISH","FAILED"]))):
         event(request,"INVALIDATED","ARTICLE_CHANGED","The saved article changed. Prepare and review it again.")
@@ -225,6 +255,7 @@ def article_status(article_id:int,data:ArticleStatusUpdate,editor:Editor=Depends
     pending=db.scalars(select(ArticleDoiRequest).where(ArticleDoiRequest.article_id==article.id)).all()
     if any(row.manual_check or row.lease_until and row.lease_until.replace(tzinfo=None)>now().replace(tzinfo=None) or row.status in {*ACTIVE,"UNCERTAIN"} or row.status in {"FAILED","INVALIDATED"} and row.checkpoint in {"PUBLISHING","VERIFYING","ZENODO_PUBLISHED","CORRECTION_PUBLISHING","CORRECTION_VERIFYING"} for row in pending):
         raise HTTPException(409,"Wait until the DOI operation has completed before changing article visibility")
+    if data.status=="Published": require_payment_before_publication(article)
     if data.status=="Published" and not article.pdf_size: raise HTTPException(422,"Add a PDF before publishing this article")
     if article.status!=data.status:
         article.status=data.status;article.is_published=data.status=="Published";article.updated_at=now();journal.updated_at=now()

@@ -1,0 +1,5 @@
+{
+  "subject": "Manuscript received - ${journal_name}",
+  "text": "Dear ${author_name},\n\nThank you for submitting \"${article_title}\" to ${journal_name}. Your manuscript reference is ARTICLE-${article_id}. The editorial team will review your Word document and contact you with its decision.\n\nEditorial Office\n${journal_name}",
+  "html": "<p>Dear ${author_name},</p><h2>Thank you for your submission</h2><p>We have received <strong>${article_title}</strong> for editorial review at ${journal_name}.</p><p>Reference: <strong>ARTICLE-${article_id}</strong></p><p>We will contact all authors once a decision has been made.</p><p>Editorial Office<br>${journal_name}</p>"
+}

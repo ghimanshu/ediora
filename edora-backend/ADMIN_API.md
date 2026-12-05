@@ -456,3 +456,57 @@ These proxy to `/api/v1/public/journals/{editor_code}/{journal_slug}/current`, `
 ### Deployment request completion
 
 Deployment requests start as `Requested`. Editor and admin deployment-history responses now include persisted `status`, nullable `deployed_at`, and optional `live_url`. After manually deploying the saved version, an admin calls `PATCH /api/v1/admin/deployments/{id}/status` with `{"status":"Deployed","live_url":"https://journal.example.com"}` (`live_url` is optional). The frontend forwards through its authenticated internal API. Completion records the admin and time, and creates an unread notification for the journal owner in the same transaction. Repeated completion calls return the existing result without duplicate notifications. Snapshots and version numbers remain unchanged; this endpoint records completion and does not provision hosting. Migration `0030` backfills existing requests as Requested and adds completion audit columns.
+
+
+### Central email templates
+
+All outbound email formats live in `email_templates/`: JSON files define `subject`, `text`, and `html`, and `layout.html` defines shared HTML branding. See `email_templates/README.md` for event coverage and every `${placeholder}`. Rendering escapes user values in HTML and rejects invalid subjects. Both immediate mail and manuscript attachments use the renderer. DOI outbox entries persist template name/context (migration `0031`), then render the latest files when sent; legacy entries use `legacy_doi.json`. Editor DOI recipient restrictions use the event key rather than the editable subject. Compose mounts the folder read-only into both API and worker, allowing host edits without rebuilding. This changes email formats, not the existing recipients or in-app notification wording. No new API endpoint is needed.
+
+
+### Mandatory journal publishing information
+
+Save journal details through the existing `PATCH /api/v1/editor/journal/info?journal_id={id}` endpoint. Draft and NotPublished journals can retain incomplete publishing details. Before setting `Published` (editor or admin) or requesting deployment, the journal must contain:
+
+- `journal_level`: `National` or `International`.
+- `editorial_board`: at least one `{role,name,email,phone}` object. Name and valid email are mandatory; phone defaults to empty. Roles: `Editor-in-Chief`, `Managing Editor`, `Associate Editor`, `Editorial Board Member`.
+- `frequency`: `Monthly`, `Quarterly`, `Biannually` (twice yearly), or `Annually`.
+- `languages`: one or more distinct language names, e.g. `["English","Hindi"]`.
+- `review_process`: `Single Blind` or `Double Blind`.
+- `access`: `Open`, `Gold`, or `Premium`.
+- Nonempty `copyright`.
+
+Missing requirements return HTTP 422 with a readable list and do not change the journal status. Editing a published journal must keep these requirements complete. Existing published journals are not automatically unpublished; they must complete details before a new publication/deployment action. Legacy `language`, `open_access`, and `editor_in_chief` display strings remain supported and are synchronized with structured information; known legacy frequency and review labels are normalized. Public journal APIs expose board names/roles while excluding board email/phone. The preview and ZIP sidebar retain compact single-line fields for level, languages and access. Fields live in the existing journal JSON column, so no schema migration is needed.
+
+
+### Editor Board and lifetime identity (0032)
+
+Each member now includes `first_name`, `last_name`, `official_email`, `institution`, `country`, and `role`; optional `phone` remains supported. Legacy `name` and `email` are synchronized aliases so old records can be completed without inventing identity data. Country values are normalized to ISO region codes (e.g. IN, GB); the UI shows country names. International journals must contain members from at least two distinct countries. There is no fixed member-count limit.
+
+`editorial_locked_at` is set at first publication and cannot be reset through any API. After that, changing `journal_level` or any board member details, adding/removing members, or reordering the board returns HTTP 409, including after unpublishing. Other publishing details remain editable. Legacy published journals must complete the new details once; a successful complete info save locks their identity. Do not fabricate missing first/last names, institutions or countries in migration data.
+
+Saving members automatically creates an Editor Board page if none exists, or updates the existing Editorial Team page in place while retaining its URL. The page is generated from journal data, always active and cannot be edited/deleted/deactivated through page APIs. Names, roles, official email, institution and country appear in previews and exported HTML. Phone numbers remain private. Exported pages refresh board data through the existing cached journal-info GET API. Migration 0032 adds the persistent lock and renames Editorial Team page titles to Editor Board; it retains page URLs and original content records until the generated view replaces them.
+
+
+### Scheduled announcements (0033)
+
+Editors manage their own journals; admins manage announcements for any editor's journal. Authenticated CRUD routes are `/api/v1/{editor|admin}/announcements` (GET/POST) and `/announcements/{id}` (GET/PATCH/DELETE). Input: `{journal_id,title,start_date,end_date,content_html}`. Dates are required ISO dates; end must not precede start. Rich HTML is sanitized with the existing page allowlist. Journal assignment cannot change after creation. List filters include `journal_id`, `editor_id`, `status` (Active/Scheduled/Expired), and `search`. Writes require the normal session/editor-code/internal-gateway checks.
+
+Public `GET /api/v1/public/journals/{editor_code}/{journal_slug}/announcements`, proxied through `/api/journal/announcements`, exposes only date-active items for a Published journal belonging to an active, verified editor. Date boundaries are inclusive and evaluated in UTC. Creating the first announcement adds an Announcements page/menu item to the journal. Preview and ZIP load the live list through frontend GET APIs. No emails are sent merely by creating an announcement.
+
+### Automatic article citation metadata
+
+Article detail, Current, Archives and management responses now include `citation_metadata` in CSL-JSON form. Metadata comes from the saved article and parent journal/volume/issue. Publication date falls back to the saved issue publication date when no article publication date exists. The preview and ZIP render selectable ACM, ACS, APA, ABNT, Chicago, Harvard, IEEE, MLA, Turabian and Vancouver citations using locally bundled citeproc-js/official CSL styles. Legacy `how_to_cite` values remain stored but are not used to format these public citations. No external citation-registration request or DOI minting occurs during formatting. See frontend `CitationFormats.md` for style variants, sources and name parsing.
+
+
+### Frequency-driven editor issues and active volume rollover (0034)
+
+Editor Issues pages redirect to Volumes. Manual issue creation, editing, deletion and status writes by editors return 403; read-only issue GET endpoints remain for history. Admins retain legacy manual issue management, while generated issue details/status are read-only. An editor assigns an article to a volume with `doi_metadata.publication_date`; issues use calendar periods: Monthly 1-12, Quarterly 1-4, Biannually 1-2, Annually 1. Periods are reused per volume/frequency/start date, with the year included in the issue title. Past automatic periods appear in Archives; future periods remain hidden until their start. Publication-date edits recalculate assignment for editable articles. Existing DOI and registered-content guards remain in force.
+
+A Published, non-archived volume is active. Activating another volume through editor/admin create, edit or status PATCH requires `confirm_archive_active: true` and `expected_active_volume_ids: [ids shown in confirmation]`. Missing/stale confirmation returns 409 without changes. The journal row lock serializes activation, preventing two concurrent active volumes. Previous volumes remain published in Archives with their issues and articles intact. The volume status PATCH additionally accepts `Archived`. The editor Active switch archives on Off and activates on On; new editor volumes default to Active.
+
+Migration 0034 only adds nullable issue period fields and a generated-period uniqueness constraint. It does not silently archive older conflicting active volumes or change any historical issue IDs, article links, PDFs or DOIs. The volume list flags legacy multiple-active records; saving the desired current volume resolves them after confirmation. Editor legacy volume `article_ids` assignment uses article dates and ignores the supplied issue number. Admin legacy volume requests can still supply a manual issue number.
+
+
+## Editor account settings and journal logos
+
+See AccountSettings.md for the private GET/PATCH /api/v1/editor/account-settings endpoints, read-only editor identity, APC values, BANK_ENCRYPTION_KEYS configuration and PATCH /api/v1/editor/journal/logo?journal_id=ID. Migration 0035 adds encrypted private account settings and nullable journal logo data. Public journal and private journal detail responses now include logo_data_url; bank details remain excluded from both.

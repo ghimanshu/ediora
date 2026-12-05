@@ -1,3 +1,4 @@
+from app.editor_board import is_board_page,board_html
 from app.routes import bearer, current_editor
 from fastapi.security import HTTPAuthorizationCredentials
 from app.journal_menu import menu_order
@@ -31,5 +32,5 @@ def public_journal(request: Request, credentials: HTTPAuthorizationCredentials |
     pages = db.scalars(select(EditorJournalPage).where(EditorJournalPage.journal_id == journal.id).order_by(EditorJournalPage.position)).all()
     inactive_slugs = [page.slug for page in pages if not page.is_active]
     pages = [page for page in pages if page.is_active]
-    return {"inactive_page_slugs": inactive_slugs, "menu_order": menu_order(journal, pages, inactive_slugs), "editor_email": email, "journal_info": journal.journal_info or {}, "name": journal.name, "slug": journal.slug, "editor_code": code, "template_layout": journal.template_layout,
-            "pages": [{**PageInput(title=p.title, slug=p.slug, content_html=p.content_html).model_dump(), "menu_group": p.menu_group} for p in pages]}
+    return {"logo_data_url": journal.logo_data_url, "inactive_page_slugs": inactive_slugs, "menu_order": menu_order(journal, pages, inactive_slugs), "editor_email": email, "journal_info": journal.journal_info or {}, "name": journal.name, "slug": journal.slug, "editor_code": code, "template_layout": journal.template_layout,
+            "pages": [{**PageInput(title="Editor Board" if is_board_page(p.slug,p.title) else p.title, slug=p.slug, content_html="<p>Editor Board</p>" if is_board_page(p.slug,p.title) else p.content_html).model_dump(), "menu_group": p.menu_group, "content_html":board_html(journal.journal_info) if is_board_page(p.slug,p.title) else p.content_html} for p in pages]}

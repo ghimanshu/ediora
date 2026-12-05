@@ -1,3 +1,4 @@
+from app.editor_board import is_board_page,board_html,ensure_board_page,protect_editorial_identity,lock_editorial_identity
 from app.journal_menu import menu_order, system_pages
 from copy import deepcopy
 import re
@@ -12,7 +13,7 @@ from app.routes import current_editor, verification_email
 from app.schemas import EditorProfileInput, EditorOutput
 from app.page_schemas import PageInput, PageOutput, PageSummary
 from app.template_schemas import TemplateInput, TemplateLayout
-from app.journal_schemas import JournalInfo, JournalCreate, JournalOutput, JournalPageOrder, JournalSummary, JournalStatusUpdate, JournalPageStatus
+from app.journal_schemas import require_publishable_journal, JournalInfo, JournalCreate, JournalOutput, JournalPageOrder, JournalSummary, JournalStatusUpdate, JournalPageStatus
 
 router = APIRouter(prefix="/api/v1/editor")
 
@@ -24,7 +25,9 @@ def editor_account(editor: Editor = Depends(current_editor)):
 @router.patch("/profile", response_model=EditorOutput)
 def update_profile(data: EditorProfileInput, editor: Editor = Depends(editor_account), db: DBSession = Depends(get_db)):
     editor = db.scalar(select(Editor).where(Editor.id == editor.id).with_for_update())
-    email_changed = editor.email != data.email
+    if (editor.first_name, editor.last_name, editor.email) != (data.first_name, data.last_name, str(data.email)):
+        raise HTTPException(422, "Name and email cannot be changed from your profile")
+    email_changed = False
     try:
         for key, value in data.model_dump().items():
             setattr(editor, key, value)
@@ -77,11 +80,11 @@ def journal_output(db, journal):
     inactive_slugs = [page.slug for page in pages if not page.is_active]
     defaults = system_pages(active_pages,inactive_slugs)
     first_page = next((page.slug for page in active_pages if page.slug == "home"), active_pages[0].slug if active_pages else defaults[0][0] if defaults else "current")
-    return {"menu_order": menu_order(journal, pages), "journal_info": journal.journal_info or {}, "id": journal.id, "name": journal.name, "status": journal.status, "editor_code": owner.public_code,
+    return {"logo_data_url": journal.logo_data_url, "menu_order": menu_order(journal, pages), "journal_info": journal.journal_info or {}, "editorial_locked_at":journal.editorial_locked_at, "id": journal.id, "name": journal.name, "status": journal.status, "editor_code": owner.public_code,
             "slug": journal.slug, "preview_path": f"/{owner.public_code}/{journal.slug}/{first_page}",
             "template_name": journal.template_name,
             "template_description": journal.template_description, "template_layout": journal.template_layout,
-            "pages": pages, "created_at": journal.created_at, "updated_at": journal.updated_at}
+            "pages": [{"id":p.id,"title":"Editor Board" if is_board_page(p.slug,p.title) else p.title,"slug":p.slug,"content_html":board_html(journal.journal_info) if is_board_page(p.slug,p.title) else p.content_html,"menu_group":p.menu_group,"source_type":p.source_type,"is_active":p.is_active,"created_at":p.created_at,"updated_at":p.updated_at} for p in pages], "created_at": journal.created_at, "updated_at": journal.updated_at}
 
 @router.get("/journal", response_model=JournalOutput | None)
 def get_journal(editor: Editor = Depends(editor_account), db: DBSession = Depends(get_db), journal_id: int | None = Query(None, gt=0)):
@@ -179,6 +182,7 @@ def update_journal_page(page_id: int, data: PageInput, editor: Editor = Depends(
     page = db.scalar(select(EditorJournalPage).where(EditorJournalPage.id == page_id, EditorJournalPage.journal_id == journal.id))
     if not page:
         raise HTTPException(404, "Journal page not found")
+    if is_board_page(page.slug,page.title) or is_board_page(data.slug,data.title): raise HTTPException(409,"Editor Board is generated from Journal Info")
     journal.menu_order = [data.slug if slug == page.slug else slug for slug in (journal.menu_order or [])]
     for key, value in data.model_dump().items():
         setattr(page, key, value)
@@ -196,6 +200,8 @@ def update_journal_status(data: JournalStatusUpdate, editor: Editor = Depends(ed
     journal = own_journal(db, editor.id, journal_id)
     from app.doi_service import protect_related_publication
     protect_related_publication(db,journal.id)
+    if data.status=="Published":
+        require_publishable_journal(journal);ensure_board_page(db,journal);lock_editorial_identity(journal)
     journal.status = data.status
     journal.updated_at = now()
     db.commit()
@@ -204,7 +210,11 @@ def update_journal_status(data: JournalStatusUpdate, editor: Editor = Depends(ed
 @router.patch("/journal/info", response_model=JournalOutput)
 def update_journal_info(data: JournalInfo, editor: Editor = Depends(editor_account), db: DBSession = Depends(get_db), journal_id: int = Query(gt=0)):
     journal = own_journal(db, editor.id, journal_id)
+    protect_editorial_identity(journal,data.model_dump())
+    if journal.status=="Published": require_publishable_journal(journal,data.model_dump())
     journal.journal_info = data.model_dump()
+    if data.editorial_board: ensure_board_page(db,journal)
+    if journal.status=="Published": lock_editorial_identity(journal)
     journal.updated_at = now()
     db.commit()
     return journal_output(db, journal)
@@ -231,6 +241,7 @@ def delete_own_page(page_id: int,journal_id: int=Query(gt=0),editor: Editor=Depe
     page=db.scalar(select(EditorJournalPage).where(EditorJournalPage.id==page_id,EditorJournalPage.journal_id==journal.id))
     if not page:
         raise HTTPException(404,"Journal page not found")
+    if is_board_page(page.slug,page.title): raise HTTPException(409,"Editor Board is managed through Journal Info")
     if page.source_type!="editor":
         raise HTTPException(403,"Admin page copies can be deactivated, not deleted")
     journal.menu_order=[slug for slug in (journal.menu_order or []) if slug!=page.slug]
@@ -245,6 +256,7 @@ def set_admin_page_status(page_id: int,data: JournalPageStatus,journal_id: int=Q
     page=db.scalar(select(EditorJournalPage).where(EditorJournalPage.id==page_id,EditorJournalPage.journal_id==journal.id))
     if not page:
         raise HTTPException(404,"Journal page not found")
+    if is_board_page(page.slug,page.title): raise HTTPException(409,"Editor Board must remain active")
     if page.source_type!="admin":
         raise HTTPException(403,"Only admin page copies use this visibility control")
     page.is_active=data.is_active

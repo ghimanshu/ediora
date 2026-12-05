@@ -13,7 +13,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   const path = (await context.params).path.join("/");
   const versionFile = /^admin\/deployments\/[1-9]\d*\/site\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/.test(path);
   const methods = /^(?:editor|admin)\/publication-journals$/.test(path) ? ["GET"]
-    : /^(?:editor|admin)\/(?:issues|volumes|articles)(?:\/[1-9]\d*)?$/.test(path) ? (/\/[1-9]\d*$/.test(path) ? ["GET","PATCH","DELETE"] : ["GET","POST"])
+    : /^(?:editor|admin)\/(?:issues|volumes|articles|announcements)(?:\/[1-9]\d*)?$/.test(path) ? (/\/[1-9]\d*$/.test(path) ? ["GET","PATCH","DELETE"] : ["GET","POST"])
     : /^(?:editor|admin)\/(?:volumes|issues)\/[1-9]\d*\/status$/.test(path) ? ["PATCH"]
     : /^admin\/editor-journals\/[1-9]\d*\/status$/.test(path) ? ["PATCH"]
     : /^admin\/articles\/[1-9]\d*\/status$/.test(path) ? ["PATCH"]
@@ -45,6 +45,8 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
         ? (path === "admin/pages" ? ["GET", "POST"] : ["GET", "PATCH", "DELETE"])
       : /^public\/journals\/[a-z0-9]{8}\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path) ? ["GET"]
       : path === "editor/profile" ? ["PATCH"]
+      : path === "editor/account-settings" ? ["GET", "PATCH"]
+      : path === "editor/journal/logo" ? ["PATCH"]
       : /^editor\/pages(?:\/[1-9]\d*)?$/.test(path) ? ["GET"]
       : path === "editor/journals" ? ["GET"]
       : path === "editor/journal" ? ["GET", "POST", "DELETE"]
@@ -82,7 +84,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       }
     }
     const body = request.method === "GET" ? undefined : await request.text();
-    const maxBodyBytes = /^(?:editor|admin)\/articles(?:\/[1-9]\d*)?$/.test(path) ? 15000000 : path === "editor/journal" && request.method === "POST" ? 6500000 : /^(?:admin\/pages(?:\/[1-9]\d*)?|editor\/journal\/pages(?:\/[1-9]\d*)?)$/.test(path) ? 650000 : 20000;
+    const maxBodyBytes = path === "editor/journal/logo" ? 2800100 : /^(?:editor|admin)\/articles(?:\/[1-9]\d*)?$/.test(path) ? 15000000 : path === "editor/journal" && request.method === "POST" ? 6500000 : /^(?:admin\/pages(?:\/[1-9]\d*)?|editor\/journal\/pages(?:\/[1-9]\d*)?)$/.test(path) ? 650000 : 20000;
     if (body && Buffer.byteLength(body, "utf8") > maxBodyBytes) return NextResponse.json({ detail: "Request too large" }, { status: 413 });
     const upstream = await fetch(`${backend}/api/v1/${path}${request.nextUrl.search}`, {
       method: request.method, headers, body, cache: "no-store", signal: AbortSignal.timeout(20000),

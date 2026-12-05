@@ -183,7 +183,7 @@ test("admin ZIP export preserves permission and publication errors as JSON", asy
 
 
 test("Current and Archives feed APIs validate editor/journal scope and support static-site CORS", async () => {
-  for (const kind of ["current", "archives", "info", "archive-tree"]) {
+  for (const kind of ["current", "archives", "info", "archive-tree", "announcements"]) {
     let called;
     const module = loadModule("src/lib/journal-feed-proxy.ts", async (url, options) => {
       called = { url, options };
@@ -476,4 +476,31 @@ test("admin deployment completion uses the authenticated internal PATCH route",a
  const result=await proxy.PATCH(testRequest(`${origin}/api/${path}`,{method:'PATCH',headers:{origin,'content-type':'application/json'},body:JSON.stringify({status:'Deployed',live_url:'https://journal.example.com'})}),context(path));
  assert.equal(result.status,200);assert.ok(forwarded.url.endsWith(path));assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');assert.equal(forwarded.options.headers['X-Editor-Code'],'ab12cd34');
  assert.deepEqual(JSON.parse(forwarded.options.body),{status:'Deployed',live_url:'https://journal.example.com'});
+});
+
+
+test("announcement CRUD stays on authenticated editor and admin internal routes",async()=>{
+ let forwarded;const proxy=loadModule("src/app/api/[...path]/route.ts",async(url,options)=>{forwarded={url,options};return Response.json({id:4});});const origin=process.env.APP_ORIGIN??'http://localhost:3000';
+ for(const scope of ['editor','admin']){
+  for(const [method,path] of [['POST',`${scope}/announcements`],['PATCH',`${scope}/announcements/4`],['DELETE',`${scope}/announcements/4`]]){
+   const result=await proxy[method](testRequest(`${origin}/api/${path}`,{method,headers:{origin,'content-type':'application/json'},...(method==='DELETE'?{}:{body:JSON.stringify({title:'Call for Papers'})})}),context(path));
+   assert.equal(result.status,200);assert.ok(forwarded.url.endsWith(path));assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');assert.equal(forwarded.options.headers['X-Editor-Code'],'ab12cd34');
+  }
+ }
+});
+
+
+test("private account settings and logo updates use the authenticated internal proxy", async () => {
+  const calls=[];
+  const routes=loadModule("src/app/api/[...path]/route.ts",async (url,options)=>{calls.push({url:String(url),options});return Response.json({saved:true});});
+  const origin=process.env.APP_ORIGIN??"http://localhost:3000";
+  const bank=await routes.PATCH(testRequest(`${origin}/api/editor/account-settings`,{method:"PATCH",headers:{origin},body:JSON.stringify({bank_details:null,apc_amount:"50.00",apc_currency:"USD"})}),context("editor/account-settings"));
+  assert.equal(bank.status,200);assert.equal(bank.headers.get("cache-control"),"no-store");
+  const image="A".repeat(30000);
+  const logo=await routes.PATCH(testRequest(`${origin}/api/editor/journal/logo?journal_id=3`,{method:"PATCH",headers:{origin},body:JSON.stringify({image_base64:image})}),context("editor/journal/logo"));
+  assert.equal(logo.status,200);assert.ok(calls[1].url.endsWith("journal/logo?journal_id=3"));
+  assert.equal(calls[1].options.headers["X-Editor-Code"],"ab12cd34");
+  assert.equal(JSON.parse(calls[1].options.body).image_base64,image);
+  const denied=await routes.PATCH(testRequest(`${origin}/api/editor/account-settings`,{method:"PATCH",headers:{origin:"https://other.example"},body:"{}"}),context("editor/account-settings"));
+  assert.equal(denied.status,403);
 });

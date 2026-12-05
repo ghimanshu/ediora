@@ -11,6 +11,7 @@ from app.models import Editor, Verification, Session, Contact, WebsiteTemplateSe
 from app.schemas import AdminUserUpdate, UserList, Register, Login, TokenInput, EditorOutput, EmailInput, ContactInput
 from app.security import password_hasher, DUMMY_HASH, new_token, digest
 from app.emails import send_email
+from app.email_templates import render_email
 from app.notifications import notify, notify_admins
 
 router = APIRouter(prefix="/api/v1")
@@ -30,9 +31,7 @@ def verification_email(db, editor):
     notify(db, editor, "Verify your Edora email", "A verification email was requested for your account. Follow the link in your email to verify your address.")
     db.commit()
     try:
-        send_email(editor.email, "Verify your Edora email",
-                   f"Welcome to Edora!\n\nVerify your email within {settings.verification_minutes} minutes:\n"
-                   f"{settings.frontend_url}/verify-email?token={token}\n\nIf you did not register, ignore this email.")
+        send_email(editor.email,*render_email("verification",{"verification_minutes":settings.verification_minutes,"verification_url":f"{settings.frontend_url}/verify-email?token={token}"}))
     except Exception:
         # Keep account recoverable via resend; never log tokens or mail body.
         logger.warning("Verification delivery failed; use resend after checking SMTP configuration")
@@ -122,8 +121,7 @@ def contact(data: ContactInput, db: DBSession = Depends(get_db)):
     notify_admins(db, "New Edora contact request", f"Name: {data.name}\nEmail: {data.email}\n\n{data.message}", recipient_email=settings.contact_to)
     db.commit()
     try:
-        send_email(settings.contact_to, "New Edora contact request",
-                   f"Name: {data.name}\nEmail: {data.email}\n\n{data.message}")
+        send_email(settings.contact_to,*render_email("contact_request",{"sender_name":data.name,"sender_email":data.email,"message":data.message}))
     except Exception:
         logger.warning("Contact notification failed; contact remains saved in database")
     return {"message": "Thank you. Your message has been saved."}

@@ -1,7 +1,7 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import secrets
 import string
-from sqlalchemy import String, DateTime, Boolean, ForeignKey, Text, JSON, UniqueConstraint, CheckConstraint, ForeignKeyConstraint, LargeBinary
+from sqlalchemy import String, Date, DateTime, Boolean, ForeignKey, Text, JSON, UniqueConstraint, CheckConstraint, ForeignKeyConstraint, LargeBinary
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
@@ -26,6 +26,13 @@ class Editor(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+class EditorAccountSettings(Base):
+    __tablename__ = "editor_account_settings"
+    editor_id: Mapped[int] = mapped_column(ForeignKey("editors.id", ondelete="CASCADE"), primary_key=True)
+    bank_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
+    apc_amount: Mapped[str] = mapped_column(String(20), default="0.00", server_default="0.00")
+    apc_currency: Mapped[str] = mapped_column(String(3), default="INR", server_default="INR")
 
 class Verification(Base):
     __tablename__ = "verifications"
@@ -86,6 +93,8 @@ class EditorJournal(Base):
     slug: Mapped[str] = mapped_column(String(150))
     status: Mapped[str] = mapped_column(String(20), default="Draft", server_default="Draft")
     menu_order: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    logo_data_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    editorial_locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True),nullable=True)
     journal_info: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     template_name: Mapped[str] = mapped_column(String(100))
     template_description: Mapped[str] = mapped_column(String(500))
@@ -122,8 +131,12 @@ class JournalVolume(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=now)
 
 class JournalIssue(Base):
+    period_start:Mapped[date|None]=mapped_column(Date,nullable=True)
+    period_end:Mapped[date|None]=mapped_column(Date,nullable=True)
+    source_frequency:Mapped[str|None]=mapped_column(String(20),nullable=True)
+
     __tablename__ = "journal_issues"
-    __table_args__ = (UniqueConstraint("id", "journal_id", name="uq_issue_journal"), ForeignKeyConstraint(["volume_id","journal_id"],["journal_volumes.id","journal_volumes.journal_id"],name="fk_issue_volume_journal"))
+    __table_args__ = (UniqueConstraint("id", "journal_id", name="uq_issue_journal"), UniqueConstraint("volume_id","period_start","source_frequency",name="uq_automatic_issue_period"), ForeignKeyConstraint(["volume_id","journal_id"],["journal_volumes.id","journal_volumes.journal_id"],name="fk_issue_volume_journal"))
     volume_id: Mapped[int] = mapped_column(index=True)
     id: Mapped[int] = mapped_column(primary_key=True)
     journal_id: Mapped[int] = mapped_column(ForeignKey("editor_journals.id", ondelete="CASCADE"), index=True)
@@ -136,6 +149,21 @@ class JournalIssue(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 class JournalArticle(Base):
+    author_details: Mapped[list] = mapped_column(JSON,default=list,server_default="[]")
+    article_number: Mapped[str] = mapped_column(String(100),default="",server_default="")
+    word_content: Mapped[bytes | None] = mapped_column(LargeBinary,nullable=True,deferred=True)
+    workflow_status: Mapped[str] = mapped_column(String(30),default="Legacy",server_default="Legacy")
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True),nullable=True)
+    acceptance_letter: Mapped[bytes | None] = mapped_column(LargeBinary,nullable=True,deferred=True)
+    apc_amount: Mapped[str | None] = mapped_column(String(20),nullable=True)
+    apc_currency: Mapped[str | None] = mapped_column(String(3),nullable=True)
+    payment_instructions: Mapped[str] = mapped_column(Text,default="",server_default="")
+    payment_token_hash: Mapped[str | None] = mapped_column(String(64),nullable=True,unique=True)
+    payment_token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True),nullable=True)
+    payment_reference: Mapped[str] = mapped_column(String(150),default="",server_default="")
+    payment_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True),nullable=True)
+    workflow_history: Mapped[list] = mapped_column(JSON,default=list,server_default="[]")
+
     article_version: Mapped[int] = mapped_column(default=1, server_default="1")
     source_article_id: Mapped[int | None] = mapped_column(nullable=True,unique=True)
     doi_metadata: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
@@ -275,6 +303,8 @@ class DoiEmailOutbox(Base):
     recipient: Mapped[str] = mapped_column(String(254))
     subject: Mapped[str] = mapped_column(String(300))
     body: Mapped[str] = mapped_column(Text)
+    template_name: Mapped[str] = mapped_column(String(80),default="",server_default="")
+    template_context: Mapped[dict] = mapped_column(JSON,default=dict,server_default="{}")
     attempts: Mapped[int] = mapped_column(default=0)
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -290,3 +320,33 @@ class DoiActivity(Base):
     correlation_id: Mapped[str] = mapped_column(String(64),default="")
     details: Mapped[dict] = mapped_column(JSON().with_variant(JSONB,"postgresql"),default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=now)
+
+
+class JournalAnnouncement(Base):
+    __tablename__="journal_announcements"
+    __table_args__=(CheckConstraint("end_date >= start_date",name="ck_announcement_dates"),)
+    id:Mapped[int]=mapped_column(primary_key=True)
+    journal_id:Mapped[int]=mapped_column(ForeignKey("editor_journals.id",ondelete="CASCADE"),index=True)
+    created_by:Mapped[int|None]=mapped_column(ForeignKey("editors.id",ondelete="SET NULL"),nullable=True)
+    title:Mapped[str]=mapped_column(String(200))
+    start_date:Mapped[date]=mapped_column(Date)
+    end_date:Mapped[date]=mapped_column(Date)
+    content_html:Mapped[str]=mapped_column(Text)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=now)
+    updated_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=now)
+
+
+class ArticleWorkflowEmail(Base):
+    __tablename__ = "article_workflow_emails"
+    __table_args__ = (UniqueConstraint("article_id","event_key","recipient",name="uq_article_workflow_email"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("journal_articles.id",ondelete="CASCADE"),index=True)
+    event_key: Mapped[str] = mapped_column(String(80))
+    recipient: Mapped[str] = mapped_column(String(254))
+    template: Mapped[str] = mapped_column(String(50))
+    context: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(20),default="Pending",server_default="Pending")
+    attempts: Mapped[int] = mapped_column(default=0,server_default="0")
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=now)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True),nullable=True)
+    last_error: Mapped[str] = mapped_column(String(200),default="",server_default="")
