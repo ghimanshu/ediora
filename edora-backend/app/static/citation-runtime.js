@@ -1,7 +1,7 @@
 /* Shared browser/React CSL renderer. See CITATION_LICENSE.txt for bundled sources. */
 (function(root,factory){
   if(typeof module==="object"&&module.exports) module.exports=factory(require("citeproc"),require("../data/citation-styles.json"));
-  else root.EdoraCitations=factory(root.CSL,root.EDORA_CITATION_STYLES);
+  else root.JournalSetuCitations=factory(root.CSL,root.JOURNALSETU_CITATION_STYLES);
 }(typeof window!=="undefined"?window:globalThis,function(CSL,assets){
   "use strict";
   var styles=["ACM","ACS","APA","ABNT","Chicago","Harvard","IEEE","MLA","Turabian","Vancouver"];

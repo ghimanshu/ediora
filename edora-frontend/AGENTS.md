@@ -15,3 +15,6 @@
   - New database table generation
   - Table schema or structure modifications
   - Any other backend-related implementation updates
+
+## Unit test cases
+Dont run frontend and backend tests untill asked. Do the task as explained in the command.

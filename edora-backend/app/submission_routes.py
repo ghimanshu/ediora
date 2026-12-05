@@ -5,7 +5,7 @@ import hmac
 import secrets
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Path
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 from sqlalchemy import select, delete, func
 from sqlalchemy.orm import Session as DBSession
 from app.database import get_db
@@ -23,21 +23,26 @@ def published_journal(db, editor_code, journal_slug):
 def challenge_hash(token, answer):
     return hashlib.sha256((token + answer.strip().upper()).encode()).hexdigest()
 
+from app.article_workflow import AuthorContact,validate_word,active_volume,event,queue_authors
+from app.automatic_issues import automatic_issue
+
 class SubmissionInput(BaseModel):
+    author_details:list[AuthorContact]=Field(default_factory=list,max_length=50)
+    word_base64:str|None=Field(default=None,max_length=13981020)
     how_to_cite: str = Field(default="",max_length=2000)
-    full_name: str = Field(min_length=1,max_length=150)
-    email: EmailStr
+    full_name: str = Field(default="",max_length=150)
+    email: EmailStr | None = None
     title: str = Field(min_length=1,max_length=300)
-    authors: str = Field(min_length=1,max_length=2000)
-    abstract: str = Field(min_length=10,max_length=10000)
-    pdf_base64: str = Field(min_length=1,max_length=13981020)
+    authors: str = Field(default="",max_length=2000)
+    abstract: str = Field(default="",max_length=10000)
+    pdf_base64: str | None = Field(default=None,max_length=13981020)
     captcha_id: str = Field(min_length=32,max_length=64)
     captcha_answer: str = Field(min_length=1,max_length=12)
     model_config = ConfigDict(extra="forbid",str_strip_whitespace=True)
     @field_validator("full_name", "email")
     @classmethod
     def no_header_newlines(cls,value):
-        if "\r" in value or "\n" in value:
+        if value and ("\r" in value or "\n" in value):
             raise ValueError("Use a single line")
         return value
 
@@ -61,14 +66,23 @@ def captcha(editor_code: str = Path(pattern=r"^[a-z0-9]{8}$"), journal_slug: str
 @router.post("/{editor_code}/{journal_slug}/submission",status_code=201)
 def submit(data: SubmissionInput, editor_code: str = Path(pattern=r"^[a-z0-9]{8}$"),journal_slug: str = Path(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$",max_length=150),db: DBSession=Depends(get_db)):
     journal, editor = published_journal(db,editor_code,journal_slug)
-    try:
-        pdf=base64.b64decode(data.pdf_base64,validate=True)
-    except (ValueError,binascii.Error):
-        raise HTTPException(422,"Invalid PDF upload")
-    if len(pdf)>10*1024*1024:
-        raise HTTPException(413,"PDF must not exceed 10 MB")
-    if not pdf.startswith(b"%PDF-") or b"%%EOF" not in pdf[-2048:]:
-        raise HTTPException(422,"Upload a valid PDF document")
+    word=validate_word(data.word_base64) if data.word_base64 else None
+    pdf=None
+    # Older downloaded sites can still submit their existing PDF form.
+    if not word:
+        try: pdf=base64.b64decode(data.pdf_base64 or "",validate=True)
+        except (ValueError,binascii.Error): raise HTTPException(422,"Upload a Word document")
+        if len(pdf)>10485760 or not pdf.startswith(b"%PDF-") or b"%%EOF" not in pdf[-2048:]: raise HTTPException(422,"Upload a valid Word document")
+    contacts=[{**author.model_dump(),"email":str(author.email).lower()} for author in data.author_details]
+    if contacts:
+        names=[author["name"] for author in contacts];submitter_name=contacts[0]["name"];submitter_email=contacts[0]["email"]
+    else:
+        import re
+        names=[name.strip() for name in re.split(r"[,;\n]+",data.authors) if name.strip()]
+        if not data.email or not names: raise HTTPException(422,"Add author names and email addresses")
+        submitter_name=data.full_name or names[0];submitter_email=str(data.email)
+        contacts=[{"name":name,"email":submitter_email if i==0 else "","affiliation":"","phone":""} for i,name in enumerate(names)]
+    if not 1<=len(names)<=50 or any(len(name)>120 for name in names): raise HTTPException(422,"Add between 1 and 50 author names")
     # Lock the parent first so CAPTCHA/rate checks and deletion use the same lock order.
     db.scalar(select(EditorJournal.id).where(EditorJournal.id==journal.id).with_for_update())
     challenge=db.scalar(select(SubmissionCaptcha).where(SubmissionCaptcha.id==data.captcha_id,SubmissionCaptcha.journal_id==journal.id,SubmissionCaptcha.expires_at>now()).with_for_update())
@@ -79,17 +93,14 @@ def submit(data: SubmissionInput, editor_code: str = Path(pattern=r"^[a-z0-9]{8}
     if not valid:
         db.commit()
         raise HTTPException(422,"Incorrect CAPTCHA. Enter the new code and try again.")
-    count=db.scalar(select(func.count()).select_from(JournalArticle).where(JournalArticle.journal_id==journal.id,JournalArticle.submitter_email==str(data.email),JournalArticle.created_at>now()-timedelta(hours=1)))
+    count=db.scalar(select(func.count()).select_from(JournalArticle).where(JournalArticle.journal_id==journal.id,JournalArticle.submitter_email==submitter_email,JournalArticle.created_at>now()-timedelta(hours=1)))
     if count>=5:
         db.commit()
         raise HTTPException(429,"Submission limit reached. Please try again later.")
-    import re
-    authors=[name.strip() for name in re.split(r"[,;\n]+",data.authors) if name.strip()]
-    if not 1 <= len(authors) <= 50 or any(len(name)>120 for name in authors):
-        db.commit()
-        raise HTTPException(422,"Provide up to 50 author names, each no longer than 120 characters.")
-    record=JournalArticle(journal_id=journal.id,submitter_name=data.full_name,submitter_email=str(data.email),title=data.title,authors=authors,abstract=data.abstract,how_to_cite=data.how_to_cite,pdf_content=pdf,pdf_size=len(pdf),pdf_filename="manuscript.pdf",status="Submitted",is_published=False)
-    db.add(record)
+    volume=active_volume(db,journal);today=now().date();issue=automatic_issue(db,journal,volume,today)
+    record=JournalArticle(journal_id=journal.id,issue_id=issue.id,submitter_name=submitter_name,submitter_email=submitter_email,title=data.title,authors=names,author_details=contacts,abstract=data.abstract,how_to_cite=data.how_to_cite,word_content=word,pdf_content=pdf,pdf_size=len(pdf) if pdf else 0,pdf_filename="manuscript.pdf" if pdf else None,status="Submitted",is_published=False,doi_metadata={"publication_date":today.isoformat(),"creators":[{"name":a["name"],"affiliation":a["affiliation"],"orcid":""} for a in contacts]})
+    db.add(record);db.flush();event(record,"Submitted","Website submission","Manuscript submitted through journal website")
+    queue_authors(db,record,journal,"article_received","received")
     notify(db, editor, "New manuscript submission - " + journal.name, f"Article: {record.title}\nSubmitted by: {record.submitter_name} <{record.submitter_email}>\nAuthors: {', '.join(record.authors)}\n\n{record.abstract}", "/dashboard/articles")
     db.commit()
     try:

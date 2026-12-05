@@ -1,10 +1,10 @@
 # Zenodo DOI Integration Guide
 
-Edora admin portal — Implementation specification — 3 December 2026
+JournalSetu admin portal — Implementation specification — 3 December 2026
 
 Publish accepted articles through your FastAPI backend, deposit the final PDF in Zenodo, and store the returned DOI in PostgreSQL. Next.js displays progress and the resulting DOI without receiving Zenodo credentials.
 
-Scope: initial Zenodo integration, followed by a future Crossref cutover for new articles. This is an implementation guide, not a tested integration against a live account. API routes under /api/admin are proposed Edora routes; /api/deposit routes belong to Zenodo.
+Scope: initial Zenodo integration, followed by a future Crossref cutover for new articles. This is an implementation guide, not a tested integration against a live account. API routes under /api/admin are proposed JournalSetu routes; /api/deposit routes belong to Zenodo.
 
 A Zenodo DOI identifies the deposited record and resolves to Zenodo. It does not become a redirect to your own journal page. Your portal can display the DOI and retain its own article page and PDF.
 
@@ -17,7 +17,7 @@ Create a Zenodo account, verify its email, and create a personal access token un
 ```dotenv
 ZENODO_BASE_URL=https://sandbox.zenodo.org
 ZENODO_ACCESS_TOKEN=<secret>
-ZENODO_USER_AGENT=Edora/1.0 (+https://your-domain.com; support@your-domain.com)
+ZENODO_USER_AGENT=JournalSetu/1.0 (+https://your-domain.com; support@your-domain.com)
 ```
 
 Production base URL: https://zenodo.org. Store the token only in backend secrets. Never expose it through NEXT_PUBLIC variables, browser storage, query strings, frontend responses, or logs. Sandbox DOIs must never appear on public production articles.
@@ -239,6 +239,6 @@ For the future Crossref cutover, keep existing Zenodo identifiers and use Crossr
 
 ## 15. Implementation boundaries
 
-No live Zenodo account was accessed and no record or DOI was created for this guide. Request examples follow the documented deposition API. Validate response schemas, licence vocabulary and account behaviour in the sandbox before rollout. All internal endpoints, database fields, states and recovery rules are proposed Edora implementation decisions.
+No live Zenodo account was accessed and no record or DOI was created for this guide. Request examples follow the documented deposition API. Validate response schemas, licence vocabulary and account behaviour in the sandbox before rollout. All internal endpoints, database fields, states and recovery rules are proposed JournalSetu implementation decisions.
 
 Retain author permission to deposit the article and apply the selected licence. For independent journals, explicitly agree which account owns and maintains their records. A repository DOI identifies the deposited work; it is not a certification of peer review or journal quality.

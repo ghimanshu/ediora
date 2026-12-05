@@ -16,7 +16,7 @@ export function submissionProxy(captcha = false) {
         while (true) {
           const { value, done } = await reader.read(); if (done) break;
           size += value.byteLength;
-          if (size > 15000000) { await reader.cancel(); return NextResponse.json({ detail: "PDF must not exceed 10 MB" }, { status: 413, headers }); }
+          if (size > 15000000) { await reader.cancel(); return NextResponse.json({ detail: "Word document must not exceed 10 MB" }, { status: 413, headers }); }
           chunks.push(value);
         }
         body = Buffer.concat(chunks).toString("utf8");

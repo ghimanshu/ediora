@@ -1,4 +1,4 @@
-# Edora backend
+# JournalSetu backend
 
 Python 3.12+, FastAPI, SQLAlchemy, PostgreSQL, Alembic migrations, Argon2 password hashes, SMTP emails, and revocable opaque sessions.
 
@@ -15,7 +15,7 @@ No local Python or PostgreSQL installation is needed for this option. PostgreSQL
 | Swagger/OpenAPI UI | http://localhost:8000/docs |
 | Health | http://localhost:8000/health |
 | Local email inbox | http://localhost:8025 |
-| PostgreSQL | localhost:5432; database/user/password: edora |
+| PostgreSQL | localhost:5432; database/user/password: journalsetu |
 
 Leave this terminal open, and start the separate frontend. Mailpit captures all emails locally; no real SMTP account is required.
 
@@ -54,8 +54,8 @@ Do not run the Docker API and native API simultaneously on port 8000. Stop the c
 ## Option C — fully native dependencies
 Install PostgreSQL 16+ and Mailpit separately. Create the database using psql as your database administrator:
 ```sql
-CREATE USER edora WITH PASSWORD 'edora';
-CREATE DATABASE edora OWNER edora;
+CREATE USER journalsetu WITH PASSWORD 'journalsetu';
+CREATE DATABASE journalsetu OWNER journalsetu;
 ```
 Start Mailpit (its defaults are SMTP 1025, UI 8025), or configure a real SMTP provider. Follow the virtual-environment, install, migrate, and uvicorn steps from Option B without its Docker command.
 
@@ -112,9 +112,9 @@ python -m pytest -q
 ```
 Default tests use a temporary SQLite database to exercise endpoint behavior and mocked SMTP without external services. To validate the same tests and migrations against PostgreSQL, create a dedicated disposable test database:
 ```sh
-docker compose exec db createdb -U edora edora_test
+docker compose exec db createdb -U journalsetu journalsetu_test
 ```
-Then set `TEST_DATABASE_URL=postgresql+psycopg://edora:edora@localhost:5432/edora_test` in your shell and run pytest. PowerShell: `$env:TEST_DATABASE_URL="postgresql+psycopg://edora:edora@localhost:5432/edora_test"`. POSIX: `export TEST_DATABASE_URL='postgresql+psycopg://edora:edora@localhost:5432/edora_test'`.
+Then set `TEST_DATABASE_URL=postgresql+psycopg://journalsetu:journalsetu@localhost:5432/journalsetu_test` in your shell and run pytest. PowerShell: `$env:TEST_DATABASE_URL="postgresql+psycopg://journalsetu:journalsetu@localhost:5432/journalsetu_test"`. POSIX: `export TEST_DATABASE_URL='postgresql+psycopg://journalsetu:journalsetu@localhost:5432/journalsetu_test'`.
 
 The integration fixture applies Alembic revisions and deletes test records before each test. Never point TEST_DATABASE_URL at a database with data you want to keep.
 

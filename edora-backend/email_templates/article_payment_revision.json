@@ -1,5 +1,5 @@
 {
   "subject": "Payment reference needs attention - ${journal_name}",
-  "text": "Dear ${author_name},\n\nWe could not verify the payment for \"${article_title}\".\n${review_note}\nPlease use the payment link in your acceptance email to submit a corrected transaction reference, or contact ${editor_email}.",
-  "html": "<p>Dear ${author_name},</p><h2>Please check your payment reference</h2><p>We could not verify payment for <strong>${article_title}</strong>.</p><p>${review_note}</p><p>Use the secure link in your acceptance email to submit a corrected reference, or contact ${editor_email}.</p>"
+  "text": "Dear ${author_name},\n\nWe could not verify the payment for \"${article_title}\".\n${review_note}\nPlease reply to this email with the correct transaction ID.\n\nEditorial Office\n${journal_name}",
+  "html": "<p>Dear ${author_name},</p><h2>Please check your payment reference</h2><p>We could not verify payment for <strong>${article_title}</strong>.</p><p>${review_note}</p><p>Please reply to this email with the correct transaction ID.</p><p>Editorial Office<br>${journal_name}</p>"
 }

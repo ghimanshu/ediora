@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 class TemplateSection(BaseModel):
     type: Literal["header", "menu", "content", "footer"]
-    title: str = Field(min_length=1, max_length=100)
+    title: str = Field(min_length=1, max_length=150)
     content: str = Field(default="", max_length=2000)
     background_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     text_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")

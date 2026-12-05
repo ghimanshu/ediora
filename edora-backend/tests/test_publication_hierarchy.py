@@ -114,14 +114,14 @@ def test_hierarchy_migration_preserves_article_pdf_doi_and_issue_ids(tmp_path,mo
 def test_postgres_upgrade_preserves_existing_publications(monkeypatch):
     import os,uuid,psycopg
     from psycopg import sql
-    admin_url=os.environ['DOI_TEST_POSTGRES_URL'];name='edora_hierarchy_test_'+uuid.uuid4().hex
+    admin_url=os.environ['DOI_TEST_POSTGRES_URL'];name='journalsetu_hierarchy_test_'+uuid.uuid4().hex
     with psycopg.connect(admin_url,autocommit=True) as db: db.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(name)))
     args=psycopg.conninfo.conninfo_to_dict(admin_url);args['dbname']=name
     engine=create_engine('postgresql+psycopg://',connect_args=args)
     try: migrate_and_assert(engine,monkeypatch)
     finally:
         engine.dispose()
-        assert name.startswith('edora_hierarchy_test_')
+        assert name.startswith('journalsetu_hierarchy_test_')
         with psycopg.connect(admin_url,autocommit=True) as db: db.execute(sql.SQL('DROP DATABASE {} WITH (FORCE)').format(sql.Identifier(name)))
 
 

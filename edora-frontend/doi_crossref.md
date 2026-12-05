@@ -6,7 +6,7 @@ Reviewed: **1 December 2026**. Documentation only: no application code, database
 
 For this workflow, the publisher chooses a unique DOI under an authorised prefix, then registers it by depositing article metadata with Crossref. A locally generated number or `https://doi.org/...` link is only a candidate until registration succeeds.
 
-Unlike a Zenodo deposit, this workflow registers metadata and a publisher-controlled destination; it does not upload the article PDF to Crossref for hosting. Keep the article on your journal website. The proposed Edora request and approval workflow in this document is not implemented yet.
+Unlike a Zenodo deposit, this workflow registers metadata and a publisher-controlled destination; it does not upload the article PDF to Crossref for hosting. Keep the article on your journal website. The proposed JournalSetu request and approval workflow in this document is not implemented yet.
 
 ## 2. Obtain publisher access
 
@@ -32,7 +32,7 @@ Proposed destination example:
 https://journals.example.org/articles/<immutable-article-public-id>
 ```
 
-This route is illustrative, not an existing Edora endpoint. Keep journal/editor identity derived from the article record. Require admin review of deletion, unpublishing and domain changes so registered destinations do not disappear.
+This route is illustrative, not an existing JournalSetu endpoint. Keep journal/editor identity derived from the article record. Require admin review of deletion, unpublishing and domain changes so registered destinations do not disappear.
 
 Our initial application policy should require a Published journal/article and an assigned Published or Archived volume. These are proposed product rules for final articles, not a statement that Crossref only supports this publication model.
 
@@ -64,7 +64,7 @@ Use Crossref's supported journal-article schema. The template below illustrates 
            xsi:schemaLocation="http://www.crossref.org/schema/5.4.0 https://www.crossref.org/schema/deposit/crossref5.4.0.xsd"
            version="5.4.0">
   <head>
-    <doi_batch_id>edora-request-42-attempt-1</doi_batch_id>
+    <doi_batch_id>journalsetu-request-42-attempt-1</doi_batch_id>
     <timestamp>20261201090000</timestamp>
     <depositor>
       <depositor_name>Example Publisher Depositor</depositor_name>
@@ -132,26 +132,26 @@ Illustrative HTTP request:
 ```http
 POST /servlet/deposit HTTP/1.1
 Host: test.crossref.org
-Content-Type: multipart/form-data; boundary=EDORA_BOUNDARY
+Content-Type: multipart/form-data; boundary=JOURNALSETU_BOUNDARY
 
---EDORA_BOUNDARY
+--JOURNALSETU_BOUNDARY
 Content-Disposition: form-data; name="operation"
 
 doMDUpload
---EDORA_BOUNDARY
+--JOURNALSETU_BOUNDARY
 Content-Disposition: form-data; name="login_id"
 
 <AUTHORISED_LOGIN>
---EDORA_BOUNDARY
+--JOURNALSETU_BOUNDARY
 Content-Disposition: form-data; name="login_passwd"
 
 <SECRET_PASSWORD>
---EDORA_BOUNDARY
-Content-Disposition: form-data; name="fname"; filename="edora-request-42-attempt-1.xml"
+--JOURNALSETU_BOUNDARY
+Content-Disposition: form-data; name="fname"; filename="journalsetu-request-42-attempt-1.xml"
 Content-Type: application/xml
 
 <validated XML document>
---EDORA_BOUNDARY--
+--JOURNALSETU_BOUNDARY--
 ```
 
 Let the HTTP library construct the multipart boundary. Credentials are form fields, not a Zenodo-style Bearer token or a public REST API key. Never log request bodies containing passwords. See [Crossref HTTPS deposit documentation](https://www.crossref.org/documentation/register-maintain-records/direct-deposit-xml/https-post/).
@@ -183,7 +183,7 @@ After a successful item-level registration result:
 
    ```http
    GET https://api.crossref.org/works/<registered-doi>?mailto=doi-admin@example.org
-   User-Agent: EdoraDOI/1.0 (+https://portal.example.org)
+   User-Agent: JournalSetuDOI/1.0 (+https://portal.example.org)
    ```
 
 3. Compare DOI, title, authors and destination with the approved request. Lookup/index propagation may lag; an immediate missing record should trigger verification retries, not a new DOI.
@@ -199,13 +199,13 @@ For initial small-volume use, the admin may use [Crossref Metadata Manager](http
 1. Sign in with authorised credentials and choose **New Record -> Journal Article**.
 2. Enter the journal/article metadata, candidate DOI and landing-page URL. This tool requires a journal ISSN.
 3. Review and submit; inspect its success/error result and available admin-tool evidence.
-4. Return to Edora's proposed request screen, verify the registered record and complete the same request.
+4. Return to JournalSetu's proposed request screen, verify the registered record and complete the same request.
 
 Manual registration is not permission to attach an arbitrary pasted link. All verification and notification steps still apply.
 
 ## 10. Recovery and long-term maintenance
 
-Proposed operating rules for Edora:
+Proposed operating rules for JournalSetu:
 
 | Situation | Action |
 | --- | --- |
@@ -222,7 +222,7 @@ Keep accepted payloads, request revisions, attempt filenames, provider reference
 
 A DOI remains associated with the scholarly record through withdrawal/retraction. Preserve a suitable landing/notice page rather than allowing an ordinary delete/unpublish action to break the link. Journal deployment V1/V2 numbers do not create new article DOIs.
 
-## 11. Proposed Edora integration boundaries
+## 11. Proposed JournalSetu integration boundaries
 
 These are planning notes only. Browser requests must use **frontend internal API -> Python backend/job -> Crossref**. No provider credential belongs in a client bundle or downloaded website.
 
@@ -236,7 +236,7 @@ Use the existing email/unread notification pattern for submission, acknowledgeme
 
 ### What the editor does
 
-1. Log in to Edora and open **Manage Articles**.
+1. Log in to JournalSetu and open **Manage Articles**.
 2. Select the article, finish its details and PDF, and make sure it meets the publication requirements.
 3. Check that the same article does not already have a DOI.
 4. Click **Request DOI**, choose **Crossref** where available, review the details and confirm.
@@ -255,7 +255,7 @@ The editor does not need a Crossref password or direct contact with its deposit 
 4. Approve the details and reserve one DOI under the publisher's authorised prefix.
 5. Confirm registration, then submit metadata through the API or Metadata Manager.
 6. Check Crossref's final processing result and verify the DOI reaches the correct article.
-7. Complete the request. Edora saves the verified DOI on the editor's article and sends the editor an email and unread notification.
+7. Complete the request. JournalSetu saves the verified DOI on the editor's article and sends the editor an email and unread notification.
 
 The admin can also start the same process for an eligible article without waiting for an editor request.
 

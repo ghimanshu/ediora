@@ -1,15 +1,19 @@
 (function () {
   "use strict";
-  var config = window.EDORA_JOURNAL;
+  var config = window.JOURNALSETU_JOURNAL;
   var roots = document.querySelectorAll("[data-journal-info]");
   var contacts = document.querySelectorAll("[data-journal-editor-email]");
   var chiefs = document.querySelectorAll("[data-editor-in-chief]");
   var boards = document.querySelectorAll("[data-editor-board]");
-  if (!roots.length && !contacts.length && !chiefs.length && !boards.length) return;
+  var names=document.querySelectorAll("[data-journal-header-name]");
+  var descriptions=document.querySelectorAll("[data-journal-header-description]");
+  if (!roots.length && !contacts.length && !chiefs.length && !boards.length && !names.length && !descriptions.length) return;
   var fields = [["journal_level", "Level"], ["editor_in_chief", "EiC"], ["frequency", "Frequency"], ["final_decision", "Final decision"], ["acceptance_rate", "Acceptance rate"], ["plagiarism", "Plagiarism"], ["language", "Language"], ["review_process", "Review process"], ["open_access", "Access"], ["copyright", "Copyright"], ["eissn", "eISSN"]];
   function node(tag, text) { var item = document.createElement(tag); item.textContent = text; return item; }
   function valid(data) { return data && data.editor_code === config.editor_code && data.journal_slug === config.journal_slug && data.journal_info && typeof data.journal_info === "object" && !Array.isArray(data.journal_info) && typeof data.editor_email === "string"; }
   function render(data) {
+    if(typeof data.journal_info.journal_name==="string") names.forEach(function(item){item.textContent=data.journal_info.journal_name;});
+    if(typeof data.journal_info.description==="string") descriptions.forEach(function(item){item.textContent=data.journal_info.description;});
     boards.forEach(function (root) {
       root.replaceChildren(node("h1", "Editor Board"));
       var members = data.journal_info.editorial_board || [];
@@ -64,7 +68,7 @@
     if (!config || !config.editor_code || !config.journal_slug) throw new Error("Missing configuration");
     var origin = new URL(config.api_origin);
     if (origin.protocol !== "https:" && origin.protocol !== "http:") throw new Error("Invalid API origin");
-    key = "edora:journal-info:v1:" + origin.origin + ":" + config.editor_code + ":" + config.journal_slug;
+    key = "journalsetu:journal-info:v1:" + origin.origin + ":" + config.editor_code + ":" + config.journal_slug;
     try {
       cached = JSON.parse(localStorage.getItem(key));
       if (!cached || !valid(cached.data) || !Number.isFinite(cached.saved_at) || cached.saved_at > Date.now()) cached = null;

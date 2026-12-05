@@ -22,7 +22,7 @@ class ArticleInput(BaseModel):
     how_to_cite: str = Field(default="", max_length=2000)
     issue_id: int | None = Field(default=None,gt=0,strict=True)
     volume_id: int | None = Field(default=None, gt=0, strict=True)
-    status: Literal["Submitted", "Published", "UnPublished"] | None = None
+    status: Literal["Submitted", "Rejected", "Accepted", "Approved", "Published", "UnPublished"] | None = None
     title: str = Field(min_length=1, max_length=300)
     authors: list[str] = Field(min_length=1, max_length=50)
     abstract: str = Field(default="", max_length=10000)
@@ -49,7 +49,7 @@ class ArticleOutput(BaseModel):
     doi: str | None = None
     doi_url: str | None = None
     how_to_cite: str
-    status: Literal["Submitted", "Published", "UnPublished"]
+    status: Literal["Submitted", "Rejected", "Accepted", "Approved", "Published", "UnPublished"]
     submitter_name: str
     submitter_email: str
     notification_sent: bool
@@ -77,7 +77,7 @@ def article_output(db, article, journal_name=None):
     from app.doi_service import editor_status
     registration=db.scalar(select(ArticleDoiRequest).where(ArticleDoiRequest.article_id==article.id,ArticleDoiRequest.environment==settings.zenodo_environment).order_by(ArticleDoiRequest.id.desc()).limit(1))
     doi_status="Registered" if article.doi else editor_status(registration)
-    return {"workflow_status":article.workflow_status,"has_word":article.workflow_status!="Legacy","article_number":article.article_number,"citation_metadata":citation_metadata(db,article),"doi_status":doi_status,"article_version":article.article_version,"source_article_id":article.source_article_id,"doi_metadata": article.doi_metadata or {}, "doi": article.doi, "doi_url": "https://doi.org/"+article.doi if article.doi else None, "status": article.status, "submitter_name": article.submitter_name, "submitter_email": article.submitter_email, "notification_sent": article.notification_sent, "journal_name": journal_name if journal_name is not None else db.get(EditorJournal, article.journal_id).name, "created_at": article.created_at, "id": article.id, "journal_id": article.journal_id, "title": article.title, "authors": article.authors,
+    return {"workflow_status":article.workflow_status,"has_word":bool(db.scalar(select(JournalArticle.word_content.is_not(None)).where(JournalArticle.id==article.id))),"article_number":article.article_number,"citation_metadata":citation_metadata(db,article),"doi_status":doi_status,"article_version":article.article_version,"source_article_id":article.source_article_id,"doi_metadata": article.doi_metadata or {}, "doi": article.doi, "doi_url": "https://doi.org/"+article.doi if article.doi else None, "status": article.status, "submitter_name": article.submitter_name, "submitter_email": article.submitter_email, "notification_sent": article.notification_sent, "journal_name": journal_name if journal_name is not None else db.get(EditorJournal, article.journal_id).name, "created_at": article.created_at, "id": article.id, "journal_id": article.journal_id, "title": article.title, "authors": article.authors,
             "how_to_cite": article.how_to_cite, "abstract": article.abstract, "is_published": article.is_published, "volume_id": volume.id if volume else None,"issue_id":article.issue_id,"issue_title":issue.title if issue else None,"issue_number":issue.number if issue else None,
             "volume_title": volume.title if volume else None, "has_pdf": article.pdf_size > 0, "pdf_size": article.pdf_size}
 
@@ -88,11 +88,11 @@ def find_article(db, journal_id, article_id):
     return article
 
 def require_payment_before_publication(article):
-    if article.workflow_status not in {None,"Legacy","PaymentVerified"}:
+    if article.workflow_status not in {None,"Legacy","Approved","Published"}:
         raise HTTPException(409,"Accept the manuscript and verify APC payment before publishing")
 
 def set_article_data(article, data, creating=False):
-    if not creating and article.workflow_status in {"AwaitingPayment","PaymentReview"}:
+    if not creating and article.workflow_status in {"Accepted"}:
         raise HTTPException(409,"Complete payment review before editing this accepted manuscript")
     if not creating and article.workflow_status not in {None,"Legacy"} and data.authors!=article.authors:
         raise HTTPException(422,"Author names must match the submitted author contact details")
@@ -113,6 +113,11 @@ def set_article_data(article, data, creating=False):
         article.pdf_filename = "article.pdf"
         article.pdf_size = len(pdf)
     status = data.status or ("Published" if data.is_published else "UnPublished")
+    lifecycle=article.workflow_status not in {None,"Legacy"}
+    if creating and status in {"Rejected","Accepted","Approved"}: raise HTTPException(422,"New articles must be Submitted")
+    if lifecycle and status!=article.status and not (article.status in {"Approved","Published"} and status in {"Published","UnPublished"}): raise HTTPException(409,"Use the review and payment actions to change this article's stage")
+    if lifecycle and status=="UnPublished": status="Approved"
+    if lifecycle and status in {"Submitted","Rejected"}: raise HTTPException(409,"Use the manuscript editor to revise submitted or rejected articles")
     if status == "Published": require_payment_before_publication(article)
     if status == "Published" and not article.pdf_size:
         raise HTTPException(422, "Add a PDF before publishing this article")
@@ -125,6 +130,7 @@ def set_article_data(article, data, creating=False):
         setattr(article, key, data.doi_metadata.model_dump(mode="json") if key=="doi_metadata" else value)
     article.status = status
     article.is_published = status == "Published"
+    if lifecycle: article.workflow_status=status
 
 def assign_article_issue(db,journal,article,data,automatic=False):
     if automatic and (({"volume_id","issue_id"}&data.model_fields_set) or ("doi_metadata" in data.model_fields_set and article.issue_id)):
@@ -257,8 +263,17 @@ def article_status(article_id:int,data:ArticleStatusUpdate,editor:Editor=Depends
         raise HTTPException(409,"Wait until the DOI operation has completed before changing article visibility")
     if data.status=="Published": require_payment_before_publication(article)
     if data.status=="Published" and not article.pdf_size: raise HTTPException(422,"Add a PDF before publishing this article")
-    if article.status!=data.status:
-        article.status=data.status;article.is_published=data.status=="Published";article.updated_at=now();journal.updated_at=now()
+    target=data.status
+    lifecycle=article.workflow_status!="Legacy"
+    if lifecycle and data.status=="UnPublished":
+        if article.status!="Published": raise HTTPException(409,"Only a published article can be unpublished")
+        target="Approved"
+    if lifecycle and data.status=="Published" and article.status not in {"Approved","Published"}: raise HTTPException(409,"Confirm payment before publishing")
+    if article.status!=target:
+        if lifecycle:
+            from app.article_workflow import event as workflow_event
+            workflow_event(article,target,editor.id,"Website publication status changed")
+        article.status=target;article.is_published=data.status=="Published";article.updated_at=now();journal.updated_at=now()
         for row in pending:
             if row.status in {"REQUESTED","READY_TO_PUBLISH"}:
                 event(row,"INVALIDATED","ARTICLE_STATUS_CHANGED","Article publication status changed. Prepare and review it again.")

@@ -1,9 +1,10 @@
+import { SESSION_COOKIE, LEGACY_SESSION_COOKIE } from "../../../lib/auth-cookie";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 const backend = process.env.BACKEND_URL ?? "http://localhost:8000";
 const origin = process.env.APP_ORIGIN ?? "http://localhost:3000";
-const cookieName = "edora_session";
+const cookieName = SESSION_COOKIE;
 const allowed: Record<string, string> = {
   "auth/register": "POST", "auth/login": "POST", "auth/logout": "POST",
   "auth/verify-email": "POST", "auth/resend-verification": "POST",
@@ -12,7 +13,12 @@ const allowed: Record<string, string> = {
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const path = (await context.params).path.join("/");
   const versionFile = /^admin\/deployments\/[1-9]\d*\/site\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/.test(path);
-  const methods = /^(?:editor|admin)\/publication-journals$/.test(path) ? ["GET"]
+  const methods = path === "editor/article-submission-context" ? ["GET"]
+    : path === "editor/articles/submit" ? ["POST"]
+    : /^editor\/articles\/[1-9]\d*\/(?:workflow|word|acceptance-letter)$/.test(path) ? ["GET"]
+    : /^editor\/articles\/[1-9]\d*\/manuscript$/.test(path) ? ["PATCH"]
+    : /^editor\/articles\/[1-9]\d*\/(?:accept|reject|payment-reference|payment-review|emails\/retry)$/.test(path) ? ["POST"]
+    : /^(?:editor|admin)\/publication-journals$/.test(path) ? ["GET"]
     : /^(?:editor|admin)\/(?:issues|volumes|articles|announcements)(?:\/[1-9]\d*)?$/.test(path) ? (/\/[1-9]\d*$/.test(path) ? ["GET","PATCH","DELETE"] : ["GET","POST"])
     : /^(?:editor|admin)\/(?:volumes|issues)\/[1-9]\d*\/status$/.test(path) ? ["PATCH"]
     : /^admin\/editor-journals\/[1-9]\d*\/status$/.test(path) ? ["PATCH"]
@@ -64,7 +70,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   if (request.method !== "GET" && request.headers.get("origin") !== origin)
     return NextResponse.json({ detail: "Invalid request origin" }, { status: 403 });
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const session = request.cookies.get(cookieName)?.value;
+  const session = request.cookies.get(cookieName)?.value ?? request.cookies.get(LEGACY_SESSION_COOKIE)?.value;
   if (session) headers.Authorization = `Bearer ${session}`;
   try {
     if (request.method !== "GET") {
@@ -84,11 +90,16 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       }
     }
     const body = request.method === "GET" ? undefined : await request.text();
-    const maxBodyBytes = path === "editor/journal/logo" ? 2800100 : /^(?:editor|admin)\/articles(?:\/[1-9]\d*)?$/.test(path) ? 15000000 : path === "editor/journal" && request.method === "POST" ? 6500000 : /^(?:admin\/pages(?:\/[1-9]\d*)?|editor\/journal\/pages(?:\/[1-9]\d*)?)$/.test(path) ? 650000 : 20000;
+    const maxBodyBytes = (path === "editor/articles/submit" || /^editor\/articles\/[1-9]\d*\/manuscript$/.test(path)) ? 15000000 : path === "editor/journal/logo" ? 2800100 : /^(?:editor|admin)\/articles(?:\/[1-9]\d*)?$/.test(path) ? 15000000 : path === "editor/journal" && request.method === "POST" ? 6500000 : /^(?:admin\/pages(?:\/[1-9]\d*)?|editor\/journal\/pages(?:\/[1-9]\d*)?)$/.test(path) ? 650000 : 20000;
     if (body && Buffer.byteLength(body, "utf8") > maxBodyBytes) return NextResponse.json({ detail: "Request too large" }, { status: 413 });
     const upstream = await fetch(`${backend}/api/v1/${path}${request.nextUrl.search}`, {
       method: request.method, headers, body, cache: "no-store", signal: AbortSignal.timeout(20000),
     });
+    if (/^editor\/articles\/[1-9]\d*\/(?:word|acceptance-letter)$/.test(path) && upstream.ok) {
+      const kind=path.endsWith("/word")?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":"application/pdf";
+      if (!upstream.headers.get("content-type")?.startsWith(kind)) return NextResponse.json({detail:"Invalid document response"},{status:502});
+      return new NextResponse(upstream.body,{status:upstream.status,headers:{"Content-Type":kind,"Content-Disposition":upstream.headers.get("content-disposition")??"attachment","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+    }
     if ((/^(?:editor|admin)\/articles\/[1-9]\d*\/pdf$/.test(path) || /^admin\/doi-requests\/[1-9]\d*\/pdf$/.test(path)) && upstream.ok) {
       if (!upstream.headers.get("content-type")?.startsWith("application/pdf")) return NextResponse.json({ detail: "Invalid PDF response" }, { status: 502 });
       return new NextResponse(upstream.body, { status: upstream.status, headers: {
@@ -128,6 +139,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
         ? new NextResponse(null, { status: 204 })
         : NextResponse.json(data, { status: upstream.status });
     }
+    if ((path === "auth/logout" || path === "auth/login") && upstream.ok) response.cookies.delete(LEGACY_SESSION_COOKIE);
     if (path === "auth/logout" && upstream.ok) response.cookies.delete(cookieName);
     response.headers.set("Cache-Control", "no-store");
     return response;

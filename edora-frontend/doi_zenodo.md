@@ -30,7 +30,7 @@ ZENODO_WORKER_TICK_SECONDS=5
 ZENODO_HTTP_TIMEOUT_SECONDS=45
 ZENODO_MAX_RETRIES=8
 ZENODO_MAX_BACKOFF_SECONDS=3600
-ZENODO_USER_AGENT=EdoraDOI/2.0
+ZENODO_USER_AGENT=JournalSetuDOI/2.0
 ZENODO_VERIFY_RESOLVER=false
 ```
 
@@ -65,7 +65,7 @@ Use these headers for authenticated requests:
 
 ```http
 Authorization: Bearer <ZENODO_TOKEN>
-User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)
+User-Agent: JournalSetuDOI/1.0 (+https://portal.example.org; admin@example.org)
 ```
 
 Add `Content-Type: application/json` for JSON bodies. Replace example contact details with the actual administrator's details. Account/token and API reference: [official developer documentation](https://developers.zenodo.org/#authentication).
@@ -77,7 +77,7 @@ In the requests below, `<ORIGIN>` means the selected origin; `<ID>` is returned 
 ```http
 POST <ORIGIN>/api/deposit/depositions
 Authorization: Bearer <ZENODO_TOKEN>
-User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)
+User-Agent: JournalSetuDOI/1.0 (+https://portal.example.org; admin@example.org)
 Content-Type: application/json
 
 {}
@@ -114,7 +114,7 @@ Create a local JSON document for the approved article. This is an illustrative p
 ```http
 PUT <ORIGIN>/api/deposit/depositions/<ID>
 Authorization: Bearer <ZENODO_TOKEN>
-User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)
+User-Agent: JournalSetuDOI/1.0 (+https://portal.example.org; admin@example.org)
 Content-Type: application/json
 
 <complete JSON document above>
@@ -124,7 +124,7 @@ Expected: **200**. Review validation errors before continuing. Metadata field de
 
 Our metadata preparation checks:
 
-- Use confirmed family/given names and preserve author order; do not guess name components from Edora's existing strings.
+- Use confirmed family/given names and preserve author order; do not guess name components from JournalSetu's existing strings.
 - Replace the example date with the article's real publication date.
 - Add verified journal title, volume, issue, pages and ISSN using the corresponding documented journal metadata fields where applicable.
 - Confirm any optional ORCID belongs to that author; do not supply invented identifiers.
@@ -135,7 +135,7 @@ Our metadata preparation checks:
 
 For a new identifier, the metadata request above asks for reservation. Read the reserved value from `metadata.prereserve_doi.doi`. If needed, include that value in the approved PDF before uploading.
 
-**A reservation is not an active registration.** It becomes registered when the record is published. Deleting the draft loses its reservation. Do not invent a prefix/suffix or replace the returned identifier with an Edora-generated value. [Reservation guidance](https://help.zenodo.org/docs/deposit/describe-records/reserve-doi/)
+**A reservation is not an active registration.** It becomes registered when the record is published. Deleting the draft loses its reservation. Do not invent a prefix/suffix or replace the returned identifier with an JournalSetu-generated value. [Reservation guidance](https://help.zenodo.org/docs/deposit/describe-records/reserve-doi/)
 
 If the exact article already has a DOI, preserve it by providing `metadata.doi` instead of requesting a second DOI. Do not use a related article's DOI for a separate supporting dataset. This changes the goal from obtaining a new DOI to depositing a record carrying its existing identifier. [Existing DOI instructions](https://help.zenodo.org/docs/deposit/describe-records/reserve-doi/)
 
@@ -144,7 +144,7 @@ If the exact article already has a DOI, preserve it by providing `metadata.doi` 
 ```http
 PUT <links.bucket>/article.pdf
 Authorization: Bearer <ZENODO_TOKEN>
-User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)
+User-Agent: JournalSetuDOI/1.0 (+https://portal.example.org; admin@example.org)
 Content-Type: application/octet-stream
 
 <raw bytes of the approved article.pdf>
@@ -158,7 +158,7 @@ For an HTTP client such as curl, the equivalent file transfer is:
 curl --fail-with-body --silent --show-error \
   --request PUT "$BUCKET_URL/article.pdf" \
   --header "Authorization: Bearer $ZENODO_TOKEN" \
-  --header "User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)" \
+  --header "User-Agent: JournalSetuDOI/1.0 (+https://portal.example.org; admin@example.org)" \
   --header "Content-Type: application/octet-stream" \
   --upload-file ./article.pdf
 ```
@@ -172,7 +172,7 @@ Source: [official bucket-upload quickstart](https://developers.zenodo.org/#quick
 ```http
 GET <ORIGIN>/api/deposit/depositions/<ID>
 Authorization: Bearer <ZENODO_TOKEN>
-User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)
+User-Agent: JournalSetuDOI/1.0 (+https://portal.example.org; admin@example.org)
 ```
 
 Expected: **200**. Compare the returned `files` and `metadata` against the approved local article snapshot. Check filename, size and available checksum, then review the draft in Zenodo if required.
@@ -186,7 +186,7 @@ Publication makes the approved deposit public according to its selected access c
 ```http
 POST <ORIGIN>/api/deposit/depositions/<ID>/actions/publish
 Authorization: Bearer <ZENODO_TOKEN>
-User-Agent: EdoraDOI/1.0 (+https://portal.example.org; admin@example.org)
+User-Agent: JournalSetuDOI/1.0 (+https://portal.example.org; admin@example.org)
 ```
 
 Expected: **202 Accepted**. Inspect the response and repeat the authenticated draft GET to establish the final state. The deposition representation documents `submitted`, `state`, `doi`, `doi_url`, `record_id` and `record_url`. A successful HTTP submission alone is not our completion check. [Publish action and response model](https://developers.zenodo.org/#publish)
@@ -231,7 +231,7 @@ Use bounded retries, sanitised logs and an operator-visible tracking reference. 
 
 ## 12. End-to-end process from the editor's perspective
 
-**Proposed dashboard experience, not implemented functionality.** The admin performs the Zenodo operations described above; the editor uses Edora and does not need the admin's Zenodo token or account credentials.
+**Proposed dashboard experience, not implemented functionality.** The admin performs the Zenodo operations described above; the editor uses JournalSetu and does not need the admin's Zenodo token or account credentials.
 
 ### Step 1: Prepare the article
 
@@ -289,7 +289,7 @@ A website deployment does not create another article DOI. If the deposited artic
 
 **Manage Articles -> Select article -> Request DOI (Zenodo) -> Requested -> Under Review -> Needs Information, if required -> Resubmit -> Registering -> Registered -> Notification -> Open/copy DOI.**
 
-## 13. Edora backend integration notes (future work only)
+## 13. JournalSetu backend integration notes (future work only)
 
 The intended call chain is **dashboard -> internal frontend API -> authenticated Python backend/job -> Zenodo**. No direct authenticated browser-to-Zenodo calls should be added.
 

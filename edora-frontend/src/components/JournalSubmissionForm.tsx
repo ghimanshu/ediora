@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useRef } from "react";
 type Config = { api_origin: string; editor_code: string; journal_slug: string };
-declare global { interface Window { EdoraSubmission?: { mount: (root: HTMLElement, config: Config) => void } } }
+declare global { interface Window { JournalSetuSubmission?: { mount: (root: HTMLElement, config: Config) => void } } }
 export default function JournalSubmissionForm({ editorCode, journalSlug }: { editorCode: string; journalSlug: string }) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = root.current;
-    function mount() { if (element?.isConnected) window.EdoraSubmission?.mount(element, { api_origin: location.origin, editor_code: editorCode, journal_slug: journalSlug }); }
+    function mount() { if (element?.isConnected) window.JournalSetuSubmission?.mount(element, { api_origin: location.origin, editor_code: editorCode, journal_slug: journalSlug }); }
     let script = document.querySelector<HTMLScriptElement>('script[src="/journal-submission.js"]');
-    if (window.EdoraSubmission) mount();
+    if (window.JournalSetuSubmission) mount();
     else {
       if (!script) { script = document.createElement("script"); script.src = "/journal-submission.js"; script.async = true; document.body.appendChild(script); }
       script.addEventListener("load", mount);

@@ -6,7 +6,7 @@ const script=fs.readFileSync("../edora-backend/app/static/journal-feed.js","utf8
 function node(tag,text=""){return {tag,textContent:text,children:[],appendChild(n){this.children.push(n);},replaceChildren(){this.children=[];},setAttribute(k,v){this[k]=v;},getAttribute(){return this.kind;},addEventListener(){}};}
 function all(root){return [root,...root.children.flatMap(all)];}
 async function run(kind,data){const root=node("section");root.kind=kind;let called;
- vm.runInNewContext(script,{window:{EDORA_JOURNAL:{api_origin:"https://portal.example.com",editor_code:"ab12cd34",journal_slug:"research",article_page:"article.html"},location:{search:"?article_id=8"}},document:{querySelectorAll:()=>[root],createElement:tag=>node(tag)},URL,URLSearchParams,AbortSignal,fetch:async(url,options)=>{called={url,options};return {ok:true,json:async()=>({editor_code:"ab12cd34",journal_slug:"research",...data})};}});
+ vm.runInNewContext(script,{window:{JOURNALSETU_JOURNAL:{api_origin:"https://portal.example.com",editor_code:"ab12cd34",journal_slug:"research",article_page:"article.html"},location:{search:"?article_id=8"}},document:{querySelectorAll:()=>[root],createElement:tag=>node(tag)},URL,URLSearchParams,AbortSignal,fetch:async(url,options)=>{called={url,options};return {ok:true,json:async()=>({editor_code:"ab12cd34",journal_slug:"research",...data})};}});
  await new Promise(setImmediate);return {nodes:all(root),called};}
 const article={id:8,title:"Study <safe>",authors:["Author One","Author Two"],pages:"11-20",abstract:"Research abstract",how_to_cite:"Citation",article_url:"https://portal.example.com/api/journal/article-pdf?article_id=8",doi_url:"https://doi.org/10.1234/test"};
 const issue={id:3,title:"Second issue",volume:"1",number:"2",articles:[article]};

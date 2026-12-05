@@ -18,7 +18,7 @@ class EmailBody(str):
 def render_email(name,context=None):
     if not re.fullmatch(r"[a-z][a-z0-9_]*",name): raise ValueError("Invalid email template name")
     spec=json.loads((TEMPLATE_DIR/(name+".json")).read_text(encoding="utf-8"))
-    values={"app_name":"Edora","frontend_url":settings.frontend_url.rstrip("/"),"year":str(datetime.now(timezone.utc).year),**(context or {})}
+    values={"app_name":"JournalSetu","frontend_url":settings.frontend_url.rstrip("/"),"year":str(datetime.now(timezone.utc).year),**(context or {})}
     values={key:str(value) if value is not None else "" for key,value in values.items()}
     subject=Template(spec["subject"]).substitute(values)
     if "\r" in subject or "\n" in subject: raise ValueError("Email subject must be a single line")

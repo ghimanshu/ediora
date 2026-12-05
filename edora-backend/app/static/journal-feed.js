@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var config = window.EDORA_JOURNAL;
+  var config = window.JOURNALSETU_JOURNAL;
   function el(tag, text, className) {
     var node = document.createElement(tag);
     if (text != null) node.textContent = String(text);
@@ -36,7 +36,7 @@
       row.appendChild(el("span", article.pages ? "Pages " + article.pages : "Pages not provided", "journal-article-pages"));
       var group=el("div");group.appendChild(row);
       var details=el("details",null,"article-citation");details.appendChild(el("summary","How to Cite"));
-      if(window.EdoraCitations)details.appendChild(window.EdoraCitations.createSelector(article.citation_metadata));
+      if(window.JournalSetuCitations)details.appendChild(window.JournalSetuCitations.createSelector(article.citation_metadata));
       group.appendChild(details);list.appendChild(group);
     });
     return list;
@@ -90,7 +90,7 @@
       section.appendChild(el("p", pair[1] || "Not provided.", "journal-article-text")); result.appendChild(section);
     });
     var citation = el("section"); citation.appendChild(el("h2", "How to Cite"));
-    if (window.EdoraCitations) citation.appendChild(window.EdoraCitations.createSelector(article.citation_metadata));
+    if (window.JournalSetuCitations) citation.appendChild(window.JournalSetuCitations.createSelector(article.citation_metadata));
     result.appendChild(citation);
     return result;
   }

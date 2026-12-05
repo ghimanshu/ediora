@@ -52,7 +52,7 @@ Different journals belonging to the same editor share an editor code but have di
 Skip this section only when the portal and journal previews already work over HTTPS on your production server.
 
 1. Provision a server and a domain you control. Keep ports 80/443 available for the HTTPS proxy; keep the application/database ports private.
-2. Deploy both repositories, for example under `/srv/edora/edora-frontend` and `/srv/edora/edora-backend`.
+2. Deploy both repositories, for example under `/srv/journalsetu/edora-frontend` and `/srv/journalsetu/edora-backend`.
 3. Configure production PostgreSQL credentials, persistent storage, backups, and real SMTP. The checked-in backend Compose file contains development database/mail settings; adapt those before production use.
 4. Apply backend migrations through the existing deployment process (`alembic upgrade head`, or the API container's migration/start command).
 5. Configure frontend `.env.local`:
@@ -69,7 +69,7 @@ Skip this section only when the portal and journal previews already work over HT
 7. Build and start the frontend:
 
    ```sh
-   cd /srv/edora/edora-frontend
+   cd /srv/journalsetu/edora-frontend
    npm ci
    npm test
    npm run build

@@ -28,7 +28,7 @@ def verification_email(db, editor):
     token = new_token()
     db.add(Verification(token_hash=digest(token), editor_id=editor.id,
                         expires_at=now() + timedelta(minutes=settings.verification_minutes)))
-    notify(db, editor, "Verify your Edora email", "A verification email was requested for your account. Follow the link in your email to verify your address.")
+    notify(db, editor, "Verify your JournalSetu email", "A verification email was requested for your account. Follow the link in your email to verify your address.")
     db.commit()
     try:
         send_email(editor.email,*render_email("verification",{"verification_minutes":settings.verification_minutes,"verification_url":f"{settings.frontend_url}/verify-email?token={token}"}))
@@ -118,7 +118,7 @@ def logout(editor: Editor = Depends(current_editor), credentials: HTTPAuthorizat
 def contact(data: ContactInput, db: DBSession = Depends(get_db)):
     record = Contact(**data.model_dump())
     db.add(record)
-    notify_admins(db, "New Edora contact request", f"Name: {data.name}\nEmail: {data.email}\n\n{data.message}", recipient_email=settings.contact_to)
+    notify_admins(db, "New JournalSetu contact request", f"Name: {data.name}\nEmail: {data.email}\n\n{data.message}", recipient_email=settings.contact_to)
     db.commit()
     try:
         send_email(settings.contact_to,*render_email("contact_request",{"sender_name":data.name,"sender_email":data.email,"message":data.message}))

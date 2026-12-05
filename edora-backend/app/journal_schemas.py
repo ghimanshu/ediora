@@ -47,6 +47,8 @@ class EditorialBoardMember(BaseModel):
         raise ValueError("Select a valid country")
 
 class JournalInfo(BaseModel):
+    journal_name: str | None = Field(default=None,min_length=1,max_length=150)
+    description: str | None = Field(default=None,max_length=2000)
     journal_level:Literal["","National","International"]=""
     editorial_board:list[EditorialBoardMember]=Field(default_factory=list)
     languages:list[str]=Field(default_factory=list,max_length=30)
@@ -122,6 +124,7 @@ class PublicJournalInfo(JournalInfo):
     editorial_board:list[PublicEditorialBoardMember]=Field(default_factory=list)
 
 class JournalCreate(BaseModel):
+    description: str | None = Field(default=None,max_length=2000)
     name: str = Field(min_length=1, max_length=150)
     template_id: int = Field(gt=0)
     page_ids: list[int] = Field(default_factory=list, max_length=100)

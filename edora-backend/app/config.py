@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     article_mail_poll_seconds: int = Field(default=10,ge=1,le=300)
     bank_encryption_keys: SecretStr = SecretStr("")
-    zenodo_user_agent: str = "EdoraDOI/2.0"
+    zenodo_user_agent: str = "JournalSetuDOI/2.0"
     zenodo_verify_resolver: bool = False
     zenodo_max_backoff_seconds: int = Field(default=3600,ge=60,le=86400)
     zenodo_token: SecretStr = SecretStr("")
@@ -25,8 +25,8 @@ class Settings(BaseSettings):
     smtp_username: str = ""
     smtp_password: str = ""
     smtp_starttls: bool = False
-    email_from: str = "noreply@edora.local"
-    contact_to: str = "support@edora.local"
+    email_from: str = "noreply@journalsetu.local"
+    contact_to: str = "support@journalsetu.local"
     session_hours: int = 24
     verification_minutes: int = 60
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")

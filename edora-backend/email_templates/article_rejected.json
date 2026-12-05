@@ -1,0 +1,5 @@
+{
+  "subject": "Editorial decision and revision comments - ${journal_name}",
+  "text": "Dear ${author_name},\n\nFollowing review, your manuscript \"${article_title}\" has not been accepted in its current form.\n\nEditor comments:\n${review_comments}\n\nPlease address these comments and reply to this email with a revised Word document. The editor will upload your revision to the same manuscript record for a further review. Reference: ARTICLE-${article_id}.\n\nEditorial Office\n${journal_name}",
+  "html": "<p>Dear ${author_name},</p><h2>Editorial decision: revision required</h2><p>Your manuscript <strong>${article_title}</strong> has been rejected in its current form following editorial review at ${journal_name}.</p><h3>Comments from the editor</h3><p style=\"white-space:pre-wrap\">${review_comments}</p><p>Please address the comments and <strong>reply to this email with your revised Word document</strong>. Your revision will be reviewed using the same manuscript reference: ARTICLE-${article_id}.</p><p>Editorial Office<br>${journal_name}</p>"
+}

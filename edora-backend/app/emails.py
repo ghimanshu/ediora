@@ -7,6 +7,7 @@ def send_email(to: str, subject: str, body: str, attachments=()):
     message = EmailMessage()
     message["From"] = settings.email_from
     message["To"] = to
+    if getattr(body,"reply_to",None): message["Reply-To"]=body.reply_to
     message["Subject"] = subject
     message.set_content(str(body))
     if getattr(body,"html",None): message.add_alternative(body.html,subtype="html")
@@ -28,7 +29,10 @@ def send_manuscript_email(to: str, journal_name: str, submission):
     message["Subject"] = subject
     message.set_content(str(body))
     message.add_alternative(body.html,subtype="html")
-    message.add_attachment(submission.pdf_content, maintype="application", subtype="pdf", filename=f"manuscript-{submission.id}.pdf")
+    if getattr(submission,"word_content",None):
+        message.add_attachment(submission.word_content,maintype="application",subtype="vnd.openxmlformats-officedocument.wordprocessingml.document",filename=f"manuscript-{submission.id}.docx")
+    else:
+        message.add_attachment(submission.pdf_content, maintype="application", subtype="pdf", filename=f"manuscript-{submission.id}.pdf")
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as smtp:
         if settings.smtp_starttls:
             smtp.starttls()

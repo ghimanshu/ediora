@@ -22,7 +22,7 @@ pytestmark=pytest.mark.skipif(not os.getenv("DOI_TEST_POSTGRES_URL"),reason="Set
 def postgres_queue(client,prepared,monkeypatch):
     request_id=start(client,prepared)
     admin_url=os.environ["DOI_TEST_POSTGRES_URL"]
-    database_name="edora_doi_test_"+uuid.uuid4().hex
+    database_name="journalsetu_doi_test_"+uuid.uuid4().hex
     with psycopg.connect(admin_url,autocommit=True) as admin:
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name)))
     parts=psycopg.conninfo.conninfo_to_dict(admin_url);parts["dbname"]=database_name
@@ -43,7 +43,7 @@ def postgres_queue(client,prepared,monkeypatch):
         yield request_id,sessions,engine
     finally:
         engine.dispose()
-        assert database_name.startswith("edora_doi_test_") and len(database_name)==47
+        assert database_name.startswith("journalsetu_doi_test_") and len(database_name)==53
         with psycopg.connect(admin_url,autocommit=True) as admin:
             admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(database_name)))
 

@@ -1,4 +1,4 @@
-# Edora frontend
+# JournalSetu frontend
 
 Next.js App Router + React + TypeScript. Python is in the separate FastAPI backend. No Python installation is needed for this project.
 
@@ -175,3 +175,10 @@ Published volumes and published articles appear in Current/Archives when their j
 Both screens default to **All journals**. Use **Filter by journal**, **Created from**, and **Created to** (inclusive UTC dates), then **Apply filters**. **Clear** restores all records. Lists display the journal and creation date for each row.
 
 Choose exactly one journal when creating an article or volume. That journal is fixed on edits. Volume article selection includes only articles from its own journal. Backend migration 0012 adds creation dates to volumes; existing volume dates use migration time because historical creation dates were not stored.
+
+
+## JournalSetu branding
+
+The application is branded JournalSetu across the public site, editor/admin portals, emails and exported websites. New sessions use `journalsetu_session`; the previous session cookie remains readable until expiry and is cleared on login/logout. Exported JavaScript uses `JOURNALSETU_JOURNAL`, `JournalSetuSubmission` and `JournalSetuCitations`.
+
+Existing repository folder names, PostgreSQL database/user names and Docker volumes retain their original deployment identifiers so the rename preserves paths and existing data. Historical journal snapshots and provider DOI metadata remain unchanged; new DOI requests use JournalSetu tracking notes. No data migration is required for branding.

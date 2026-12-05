@@ -14,7 +14,7 @@ async function run({ storage = new Map(), code = "ab12cd34", slug = "research", 
   const chiefRoot = { hidden: true, querySelector: () => chiefValue };
   const config = { api_origin: "https://portal.example.com", editor_code: code, journal_slug: slug };
   class Clock extends Date { static now() { return now; } }
-  const context = { window: { EDORA_JOURNAL: config }, URL, Date: Clock, Number, JSON, AbortSignal,
+  const context = { window: { JOURNALSETU_JOURNAL: config }, URL, Date: Clock, Number, JSON, AbortSignal,
     document: { createElement: tag => element(tag), querySelectorAll: selector => selector === "[data-journal-info]" ? [{ querySelector: () => target }] : selector === "[data-journal-editor-email]" ? [contact] : selector === "[data-editor-in-chief]" ? [chiefRoot] : [] },
     localStorage: { getItem(key) { if (blocked) throw Error("Blocked"); return storage.get(key) || null; }, setItem(key, value) { if (blocked) throw Error("Blocked"); storage.set(key, value); }, removeItem(key) { storage.delete(key); } },
     fetch: async () => { calls++; if (offline) throw Error("Offline"); return { status: denied ? 404 : 200, ok: !denied, json: async () => ({ editor_code: code, journal_slug: slug, journal_info: { editor_in_chief: chief, language, plagiarism: "<10%" }, editor_email: "editor@example.com" }) }; },

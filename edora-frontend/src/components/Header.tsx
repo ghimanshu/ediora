@@ -14,7 +14,7 @@ export default function Header() {
     try { await api("auth/logout", {}); setSignedIn(false); setError(""); router.push("/login"); router.refresh(); }
     catch (e) { setError((e as Error).message); }
   }
-  return <header><Link className="brand" href="/">edora<span>EDITOR COMMUNITY</span></Link>
+  return <header className="portal-header"><Link className="brand journalsetu-brand" href="/">JournalSetu<span>CONNECTING KNOWLEDGE</span></Link>
     <nav aria-label="Main navigation">{[["/", "Home"], ["/about", "About us"], ["/editors", "For editors"], ["/contact", "Contact us"]].map(([href, text]) => <Link aria-current={path === href ? "page" : undefined} key={href} href={href}>{text}</Link>)}
     {signedIn ? <><Link href={isAdmin ? "/admin" : "/dashboard/profile"}>{isAdmin ? "Admin" : "My account"}</Link><button className="small" onClick={logout}>Log out</button></> : <><Link href="/login">Log in</Link><Link className="button small" href="/register">Become an editor</Link></>}</nav>{error && <p role="alert">{error}</p>}</header>;
 }

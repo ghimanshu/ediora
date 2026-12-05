@@ -6,5 +6,5 @@ const JournalTemplateEditor = dynamic(() => import("@/components/JournalTemplate
 export default function JournalTemplatePanel({ journal, onChanged }: { journal: Journal; onChanged: (journal: Journal) => void }) {
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState("");
-  return <>{message && <p className="message" role="status">{message}</p>}<JournalTemplateEditor key={`${journal.id}-${revision}`} journal={journal} onCancel={() => { setRevision(value => value + 1); setMessage(""); }} onSaved={updated => { onChanged(updated); setRevision(value => value + 1); setMessage("Your personal template has been saved."); }} /></>;
+  return <>{message && <p className="message" role="status">{message}</p>}<JournalTemplateEditor key={`${journal.id}-${revision}-${journal.name}-${journal.journal_info.description??""}`} journal={journal} onCancel={() => { setRevision(value => value + 1); setMessage(""); }} onSaved={updated => { onChanged(updated); setRevision(value => value + 1); setMessage("Your personal template has been saved."); }} /></>;
 }

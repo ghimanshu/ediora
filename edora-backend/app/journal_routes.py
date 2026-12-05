@@ -15,6 +15,8 @@ from app.page_schemas import PageInput, PageOutput, PageSummary
 from app.template_schemas import TemplateInput, TemplateLayout
 from app.journal_schemas import require_publishable_journal, JournalInfo, JournalCreate, JournalOutput, JournalPageOrder, JournalSummary, JournalStatusUpdate, JournalPageStatus
 
+from app.journal_identity import journal_identity, journal_layout
+
 router = APIRouter(prefix="/api/v1/editor")
 
 def editor_account(editor: Editor = Depends(current_editor)):
@@ -80,10 +82,10 @@ def journal_output(db, journal):
     inactive_slugs = [page.slug for page in pages if not page.is_active]
     defaults = system_pages(active_pages,inactive_slugs)
     first_page = next((page.slug for page in active_pages if page.slug == "home"), active_pages[0].slug if active_pages else defaults[0][0] if defaults else "current")
-    return {"logo_data_url": journal.logo_data_url, "menu_order": menu_order(journal, pages), "journal_info": journal.journal_info or {}, "editorial_locked_at":journal.editorial_locked_at, "id": journal.id, "name": journal.name, "status": journal.status, "editor_code": owner.public_code,
+    return {"logo_data_url": journal.logo_data_url, "menu_order": menu_order(journal, pages), "journal_info": journal_identity(journal), "editorial_locked_at":journal.editorial_locked_at, "id": journal.id, "name": journal.name, "status": journal.status, "editor_code": owner.public_code,
             "slug": journal.slug, "preview_path": f"/{owner.public_code}/{journal.slug}/{first_page}",
             "template_name": journal.template_name,
-            "template_description": journal.template_description, "template_layout": journal.template_layout,
+            "template_description": journal.template_description, "template_layout": journal_layout(journal),
             "pages": [{"id":p.id,"title":"Editor Board" if is_board_page(p.slug,p.title) else p.title,"slug":p.slug,"content_html":board_html(journal.journal_info) if is_board_page(p.slug,p.title) else p.content_html,"menu_group":p.menu_group,"source_type":p.source_type,"is_active":p.is_active,"created_at":p.created_at,"updated_at":p.updated_at} for p in pages], "created_at": journal.created_at, "updated_at": journal.updated_at}
 
 @router.get("/journal", response_model=JournalOutput | None)
@@ -114,7 +116,8 @@ def create_journal(data: JournalCreate, editor: Editor = Depends(editor_account)
     if db.scalar(select(EditorJournal.id).where(EditorJournal.editor_id == editor.id, EditorJournal.slug == slug)):
         raise HTTPException(409, "You already have a journal with this website slug. Choose a different name.")
     journal = EditorJournal(editor_id=editor.id, name=data.name, slug=slug, template_name=template.name,
-                            template_description=template.description, template_layout=layout)
+                            template_description=template.description, template_layout=layout, journal_info={"journal_name":data.name,"description":data.description if data.description is not None else ""})
+    journal.template_layout=journal_layout(journal)
     try:
         db.add(journal)
         db.flush()
@@ -134,9 +137,12 @@ def create_journal(data: JournalCreate, editor: Editor = Depends(editor_account)
 @router.patch("/journal/template", response_model=JournalOutput)
 def update_journal_template(data: TemplateInput, editor: Editor = Depends(editor_account), db: DBSession = Depends(get_db), journal_id: int | None = Query(None, gt=0)):
     journal = own_journal(db, editor.id, journal_id)
+    identity=journal_identity(journal)
     journal.template_name = data.name
     journal.template_description = data.description
     journal.template_layout = data.layout.model_dump()
+    journal.journal_info=identity
+    journal.template_layout=journal_layout(journal)
     journal.updated_at = now()
     db.commit()
     return journal_output(db, journal)
@@ -212,7 +218,15 @@ def update_journal_info(data: JournalInfo, editor: Editor = Depends(editor_accou
     journal = own_journal(db, editor.id, journal_id)
     protect_editorial_identity(journal,data.model_dump())
     if journal.status=="Published": require_publishable_journal(journal,data.model_dump())
-    journal.journal_info = data.model_dump()
+    identity=journal_identity(journal)
+    if data.journal_name is not None and data.journal_name!=journal.name:
+        from app.doi_service import protect_related_publication
+        from app.publication_hierarchy import invalidate_preparations
+        protect_related_publication(db,journal.id)
+        invalidate_preparations(db,list(db.scalars(select(JournalIssue.id).where(JournalIssue.journal_id==journal.id))))
+        journal.name=data.journal_name
+    journal.journal_info={**data.model_dump(),"journal_name":journal.name,"description":data.description if data.description is not None else identity["description"]}
+    journal.template_layout=journal_layout(journal)
     if data.editorial_board: ensure_board_page(db,journal)
     if journal.status=="Published": lock_editorial_identity(journal)
     journal.updated_at = now()

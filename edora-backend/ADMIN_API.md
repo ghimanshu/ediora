@@ -342,7 +342,7 @@ ZENODO_WORKER_TICK_SECONDS=5
 ZENODO_HTTP_TIMEOUT_SECONDS=45
 ZENODO_MAX_RETRIES=8
 ZENODO_MAX_BACKOFF_SECONDS=3600
-ZENODO_USER_AGENT=EdoraDOI/2.0
+ZENODO_USER_AGENT=JournalSetuDOI/2.0
 ZENODO_VERIFY_RESOLVER=false
 ```
 
@@ -363,7 +363,7 @@ Automated tests mock provider responses and cover prepare/review/publish, checks
 
 ```powershell
 docker compose run --rm --no-deps api python -m pytest -q
-docker compose run --rm --no-deps -e DOI_TEST_POSTGRES_URL=postgresql://edora:edora@db:5432/postgres api python -m pytest tests/test_zenodo_postgres.py -q
+docker compose run --rm --no-deps -e DOI_TEST_POSTGRES_URL=postgresql://journalsetu:journalsetu@db:5432/postgres api python -m pytest tests/test_zenodo_postgres.py -q
 ```
 
 No live account has been validated by these tests. Perform an authorised sandbox acceptance before production publishing. See frontend `doi_zenodo.md` for operator steps and the [official provider reference](https://developers.zenodo.org/) for scopes and API semantics.
@@ -510,3 +510,13 @@ Migration 0034 only adds nullable issue period fields and a generated-period uni
 ## Editor account settings and journal logos
 
 See AccountSettings.md for the private GET/PATCH /api/v1/editor/account-settings endpoints, read-only editor identity, APC values, BANK_ENCRYPTION_KEYS configuration and PATCH /api/v1/editor/journal/logo?journal_id=ID. Migration 0035 adds encrypted private account settings and nullable journal logo data. Public journal and private journal detail responses now include logo_data_url; bank details remain excluded from both.
+
+
+## Journal-owned header identity
+
+POST /api/v1/editor/journal accepts description (up to 2000 characters) alongside name. PATCH /api/v1/editor/journal/info accepts journal_name (1-150 characters) and description (up to 2000 characters). The name updates the journal display name while preserving its slug and URL. Name and description override header title/content in the personal template, preview, ZIP export and cached public journal info. Editor template saves preserve these identity fields; shared admin templates remain independent. Existing descriptions fall back to personal header content until edited. No database migration is needed: descriptions are stored in journal_info JSON.
+
+
+## Editorial article stages
+
+See ArticleWorkflow.md. Workflow statuses are Submitted, Rejected, Accepted, Approved and Published. Manual decisions and payment approval use dedicated editor endpoints; the generic article save/status APIs cannot bypass them. Legacy UnPublished articles remain supported. Migration 0037 aligns existing workflow labels.

@@ -18,7 +18,17 @@ def process_one():
     with SessionLocal() as db:
         row=db.get(ArticleWorkflowEmail,identifier)
         try:
-            subject,body=render_email(row.template,row.context)
+            context=dict(row.context)
+            ciphertext=context.pop("bank_ciphertext",None);editor_id=context.pop("bank_editor_id",None)
+            context["bank_details"]="No bank transfer is required for a waived publication charge."
+            if ciphertext:
+                from app.account_routes import account_output
+                from types import SimpleNamespace
+                bank=account_output(SimpleNamespace(bank_ciphertext=ciphertext,apc_amount="0.00",apc_currency="INR"),editor_id)["bank_details"]
+                labels=[("account_holder","Account holder"),("bank_name","Bank"),("account_number","Account number"),("branch","Branch"),("routing_code","IFSC / routing / sort code"),("swift_code","SWIFT / BIC"),("iban","IBAN"),("country","Country")]
+                context["bank_details"]="\n".join(label+": "+bank[key] for key,label in labels if bank.get(key))
+            subject,body=render_email(row.template,context)
+            body.reply_to=row.context.get("editor_email","")
             attachments=[]
             if row.template=="article_accepted":
                 article=db.get(JournalArticle,row.article_id)

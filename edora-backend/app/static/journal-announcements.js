@@ -1,6 +1,6 @@
 (function(){
  "use strict";
- var config=window.EDORA_JOURNAL;
+ var config=window.JOURNALSETU_JOURNAL;
  function el(tag,text){var node=document.createElement(tag);if(text!=null)node.textContent=text;return node;}
  function content(html){
    var template=document.createElement("template");template.innerHTML=html;

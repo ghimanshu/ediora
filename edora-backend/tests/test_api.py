@@ -118,10 +118,10 @@ def test_contact_persists_when_smtp_fails(client, setup, monkeypatch):
     def fail(*args):
         raise OSError('SMTP unavailable')
     monkeypatch.setattr(routes, 'send_email', fail)
-    r = client.post('/api/v1/contact', json={'name': 'Editor', 'email': 'editor@example.com', 'message': 'Please contact me about Edora.'})
+    r = client.post('/api/v1/contact', json={'name': 'Editor', 'email': 'editor@example.com', 'message': 'Please contact me about JournalSetu.'})
     assert r.status_code == 201
     with SessionLocal() as db:
-        assert db.scalar(select(Contact)).message == 'Please contact me about Edora.'
+        assert db.scalar(select(Contact)).message == 'Please contact me about JournalSetu.'
 
 def test_verification_delivery_recovery(client, setup, monkeypatch):
     def fail(*args):
@@ -1239,5 +1239,5 @@ def test_notifications_are_unread_owner_scoped_and_survive_email_failures(client
     assert response.status_code==201
     admin_inbox=client.get('/api/v1/notifications',headers=admin).json()
     assert admin_inbox['unread_count']==1
-    assert admin_inbox['items'][0]['subject']=='New Edora contact request'
+    assert admin_inbox['items'][0]['subject']=='New JournalSetu contact request'
     assert client.get('/api/v1/notifications',headers=headers).json()['total']==1

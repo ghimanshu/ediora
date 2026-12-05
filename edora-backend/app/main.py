@@ -21,7 +21,7 @@ from app.article_volume_routes import router as article_volume_router
 from app.submission_routes import router as submission_router
 
 
-app = FastAPI(title="Edora API", version="1.0.0")
+app = FastAPI(title="JournalSetu API", version="1.0.0")
 @app.middleware("http")
 async def require_internal_gateway(request: Request, call_next):
     if request.method not in {"GET", "HEAD", "OPTIONS"}:

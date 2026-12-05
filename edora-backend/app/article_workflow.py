@@ -1,5 +1,5 @@
 """Journal-scoped Word submission, acceptance and manual payment verification."""
-import base64,binascii,secrets,hashlib
+import base64,binascii,hashlib
 from datetime import timedelta,timezone
 from decimal import Decimal
 from html import escape
@@ -64,6 +64,8 @@ def validate_word(value):
 
 def event(article,stage,actor,note=""):
     article.workflow_status=stage
+    article.status=stage
+    article.is_published=stage=="Published"
     article.workflow_history=[*(article.workflow_history or []),{"at":now().isoformat(),"status":stage,"actor":actor,"note":note}]
     article.updated_at=now()
 
@@ -71,14 +73,15 @@ def queue_authors(db,article,journal,template,event_key,extra=None):
     context={"journal_name":journal.name,"article_title":article.title,"article_id":article.id,"authors":", ".join(article.authors),"editor_email":db.get(Editor,journal.editor_id).email,"apc_amount":article.apc_amount or "0.00","apc_currency":article.apc_currency or "INR","payment_instructions":article.payment_instructions or "Contact the editorial office for payment instructions.",**(extra or {})}
     seen=set()
     for author in article.author_details:
-        email=author["email"].lower()
+        email=author.get("email","").lower()
+        if not email: continue
         if email in seen: continue
         seen.add(email)
         db.add(ArticleWorkflowEmail(article_id=article.id,event_key=event_key,recipient=email,template=template,context={**context,"author_name":author["name"]}))
 
 def workflow_output(db,article):
     account=db.get(EditorAccountSettings,db.get(EditorJournal,article.journal_id).editor_id)
-    return {"id":article.id,"status":article.workflow_status,"author_details":article.author_details,"article_number":article.article_number,"has_word":bool(article.word_content),"accepted_at":article.accepted_at,"apc_amount":article.apc_amount if article.apc_amount is not None else account.apc_amount if account else "0.00","apc_currency":article.apc_currency or (account.apc_currency if account else "INR"),"payment_instructions":article.payment_instructions,"payment_reference":article.payment_reference,"payment_verified_at":article.payment_verified_at,"history":article.workflow_history,"has_acceptance_letter":bool(article.acceptance_letter),"emails":[{"id":row.id,"recipient":row.recipient,"template":row.template,"status":row.status,"attempts":row.attempts} for row in db.scalars(select(ArticleWorkflowEmail).where(ArticleWorkflowEmail.article_id==article.id).order_by(ArticleWorkflowEmail.id))]}
+    return {"journal_id":article.journal_id,"journal_name":db.get(EditorJournal,article.journal_id).name,"title":article.title,"id":article.id,"status":article.status if article.workflow_status!="Legacy" else "Legacy","author_details":article.author_details,"article_number":article.article_number,"has_word":bool(article.word_content),"accepted_at":article.accepted_at,"apc_amount":article.apc_amount if article.apc_amount is not None else account.apc_amount if account else "0.00","apc_currency":article.apc_currency or (account.apc_currency if account else "INR"),"payment_instructions":article.payment_instructions,"payment_reference":article.payment_reference,"payment_verified_at":article.payment_verified_at,"history":article.workflow_history,"has_acceptance_letter":bool(article.acceptance_letter),"emails":[{"id":row.id,"recipient":row.recipient,"template":row.template,"status":row.status,"attempts":row.attempts} for row in db.scalars(select(ArticleWorkflowEmail).where(ArticleWorkflowEmail.article_id==article.id).order_by(ArticleWorkflowEmail.id))]}
 
 def private_article(db,editor,article_id):
     journal=db.scalar(select(EditorJournal).join(JournalArticle,JournalArticle.journal_id==EditorJournal.id).where(JournalArticle.id==article_id,EditorJournal.editor_id==editor.id).with_for_update())
@@ -99,7 +102,7 @@ def submit_word(data:WordSubmission,journal_id:int=Query(gt=0),editor:Editor=Dep
     today=now().date();issue=automatic_issue(db,journal,volume,today)
     contacts=[{**author.model_dump(),"email":str(author.email).lower()} for author in data.author_details]
     article=JournalArticle(journal_id=journal.id,issue_id=issue.id,title=data.title,authors=[author["name"] for author in contacts],author_details=contacts,article_number=data.article_number,abstract=data.abstract,word_content=content,pdf_size=0,status="Submitted",is_published=False,doi_metadata={"publication_date":today.isoformat(),"keywords":data.keywords,"creators":[{"name":a["name"],"affiliation":a["affiliation"],"orcid":""} for a in contacts]},submitter_name=contacts[0]["name"],submitter_email=contacts[0]["email"])
-    db.add(article);db.flush();event(article,"UnderReview",editor.id,"Word manuscript uploaded")
+    db.add(article);db.flush();event(article,"Submitted",editor.id,"Word manuscript uploaded")
     queue_authors(db,article,journal,"article_received","received")
     notify(db,editor,"Article received: "+article.title,"Manuscript received. Author acknowledgement emails are queued.",f"/dashboard/articles/{article.id}/edit")
     journal.updated_at=now();db.commit()
@@ -127,7 +130,7 @@ def acceptance_pdf(article,journal):
     out=BytesIO();styles=getSampleStyleSheet();parts=[]
     if journal.logo_data_url:
         image=PDFImage(BytesIO(base64.b64decode(journal.logo_data_url.split(",",1)[1])));image._restrictSize(180,70);parts.extend([image,Spacer(1,14)])
-    for text,style in [(journal.name,"Title"),("ARTICLE ACCEPTANCE LETTER","Heading1"),("Reference: ARTICLE-"+str(article.id)+" | Date: "+article.accepted_at.date().isoformat(),"Normal"),("Article: "+article.title,"Heading2"),("Authors: "+", ".join(article.authors),"Normal"),("We are pleased to confirm that your paper has been reviewed and accepted for publication in "+journal.name+".","Normal"),("Publication will proceed after receipt and verification of the article publication charge: "+article.apc_currency+" "+article.apc_amount+".","Normal"),(article.payment_instructions or "Please contact the editorial office to arrange payment, then return your transaction reference using the secure link in your acceptance email.","Normal"),("Following payment verification, we will publish your paper within 7 days. Acceptance does not mean the article is already published.","Normal"),("Sincerely, Editorial Office | "+journal.name,"Normal")]:
+    for text,style in [(journal.name,"Title"),("ARTICLE ACCEPTANCE LETTER","Heading1"),("Reference: ARTICLE-"+str(article.id)+" | Date: "+article.accepted_at.date().isoformat(),"Normal"),("Article: "+article.title,"Heading2"),("Authors: "+", ".join(article.authors),"Normal"),("We are pleased to confirm that your paper has been reviewed and accepted for publication in "+journal.name+".","Normal"),("Publication will proceed after receipt and verification of the article publication charge: "+article.apc_currency+" "+article.apc_amount+".","Normal"),(article.payment_instructions or "Please contact the editorial office to arrange payment, then reply to your acceptance email with the transaction reference.","Normal"),("Following payment verification, we will publish your paper within 7 days. Acceptance does not mean the article is already published.","Normal"),("Sincerely, Editorial Office | "+journal.name,"Normal")]:
         parts.extend([Paragraph(escape(text).replace("\n","<br/>"),styles[style]),Spacer(1,14)])
     SimpleDocTemplate(out,title="Article acceptance letter",author=journal.name).build(parts)
     return out.getvalue()
@@ -136,13 +139,17 @@ def acceptance_pdf(article,journal):
 def accept_article(article_id:int,data:Acceptance,editor:Editor=Depends(editor_account),db:Session=Depends(get_db)):
     journal,article=private_article(db,editor,article_id)
     if not data.confirm: raise HTTPException(422,"Confirm acceptance and the publication charge")
-    if article.workflow_status!="UnderReview" or not article.word_content: raise HTTPException(409,"Only a Word manuscript awaiting review can be accepted")
+    if article.status!="Submitted" or not (article.word_content or article.pdf_size): raise HTTPException(409,"Only a submitted manuscript awaiting review can be accepted")
     article.apc_amount=format(data.apc_amount,".2f");article.apc_currency=data.apc_currency;article.payment_instructions=data.payment_instructions;article.accepted_at=now()
-    token=secrets.token_urlsafe(32);article.payment_token_hash=hashlib.sha256(token.encode()).hexdigest();article.payment_token_expires_at=now()+timedelta(days=30)
+    from app.account_routes import account_output
+    account=db.get(EditorAccountSettings,editor.id)
+    bank=account_output(account,editor.id)["bank_details"]
+    if data.apc_amount>0 and not bank: raise HTTPException(422,"Add bank details in My account before accepting an article with publication charges")
+    if len(article.author_details)!=len(article.authors) or any(not a.get("email") for a in article.author_details): raise HTTPException(422,"Add a name and email for every author before accepting")
+    article.payment_token_hash=None;article.payment_token_expires_at=None
     article.acceptance_letter=acceptance_pdf(article,journal)
-    event(article,"AwaitingPayment",editor.id,"Accepted; APC "+article.apc_currency+" "+article.apc_amount)
-    link=settings.frontend_url.rstrip("/")+"/article-payment#token="+token
-    queue_authors(db,article,journal,"article_accepted","accepted",{"payment_url":link})
+    event(article,"Accepted",editor.id,"Accepted; APC "+article.apc_currency+" "+article.apc_amount)
+    queue_authors(db,article,journal,"article_accepted","accepted-"+str(len(article.workflow_history)),{"bank_ciphertext":account.bank_ciphertext if account else None,"bank_editor_id":editor.id})
     notify(db,editor,"Article accepted: "+article.title,"Acceptance letters and payment instructions are queued for all authors.",f"/dashboard/articles/{article.id}/edit")
     journal.updated_at=now();db.commit();return workflow_output(db,article)
 
@@ -157,8 +164,8 @@ class PaymentReference(BaseModel):
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
 
 def record_payment(db,article,journal,reference,actor):
-    if article.workflow_status!="AwaitingPayment": raise HTTPException(409,"A payment reference can only be submitted while payment is awaited")
-    article.payment_reference=reference;event(article,"PaymentReview",actor,"Transaction reference submitted for manual verification")
+    if article.status!="Accepted": raise HTTPException(409,"A payment reference can only be submitted while payment is awaited")
+    article.payment_reference=reference;event(article,"Accepted",actor,"Transaction reference submitted for manual verification")
     notify(db,db.get(Editor,journal.editor_id),"Payment review required: "+article.title,"A transaction reference has been submitted. Verify payment before confirming.",f"/dashboard/articles/{article.id}/edit")
 
 @router.post("/editor/articles/{article_id}/payment-reference")
@@ -167,36 +174,71 @@ def editor_reference(article_id:int,data:PaymentReference,editor:Editor=Depends(
 
 class PaymentReview(BaseModel):
     approved:StrictBool
+    transaction_id:str=Field(default="",max_length=150)
     note:str=Field(default="",max_length=1000)
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
 
 @router.post("/editor/articles/{article_id}/payment-review")
 def review_payment(article_id:int,data:PaymentReview,editor:Editor=Depends(editor_account),db:Session=Depends(get_db)):
     journal,article=private_article(db,editor,article_id)
-    if article.workflow_status!="PaymentReview": raise HTTPException(409,"Submit a transaction reference before verifying payment")
+    if article.status!="Accepted": raise HTTPException(409,"Only an accepted article can have its payment confirmed")
+    if data.transaction_id: article.payment_reference=data.transaction_id
+    if data.approved and not article.payment_reference and Decimal(article.apc_amount or "0") == 0: article.payment_reference="WAIVED"
+    if data.approved and len(article.payment_reference.strip())<3: raise HTTPException(422,"Record the transaction ID received by email before confirming payment")
     if not data.approved and not data.note: raise HTTPException(422,"Explain why the payment could not be verified")
     if data.approved:
-        article.payment_verified_at=now();event(article,"PaymentVerified",editor.id,data.note or "Payment manually verified")
-        queue_authors(db,article,journal,"article_payment_verified","payment-verified")
+        article.payment_verified_at=now();event(article,"Approved",editor.id,data.note or "Payment manually verified")
+        queue_authors(db,article,journal,"article_payment_verified","payment-verified-"+str(len(article.workflow_history)))
     else:
-        event(article,"AwaitingPayment",editor.id,data.note)
+        event(article,"Accepted",editor.id,data.note)
         queue_authors(db,article,journal,"article_payment_revision","payment-revision-"+str(len(article.workflow_history)),{"review_note":data.note})
     notify(db,editor,"Payment "+("verified" if data.approved else "returned")+": "+article.title,"Author emails are queued.",f"/dashboard/articles/{article.id}/edit")
     journal.updated_at=now();db.commit();return workflow_output(db,article)
 
-def payment_article(db,token):
-    article=db.scalar(select(JournalArticle).where(JournalArticle.payment_token_hash==hashlib.sha256(token.encode()).hexdigest()).with_for_update())
-    if not article or not article.payment_token_expires_at or article.payment_token_expires_at.replace(tzinfo=timezone.utc)<now(): raise HTTPException(404,"Payment link is invalid or expired. Contact the editorial office.")
-    journal=db.get(EditorJournal,article.journal_id);owner=db.get(Editor,journal.editor_id)
-    if not owner.is_active or not owner.is_verified: raise HTTPException(404,"Payment link is unavailable")
-    return journal,article
 
-@router.get("/article-payments")
-def payment_info(response:Response,token:str=Header(alias="X-Article-Payment-Token",min_length=40,max_length=100),db:Session=Depends(get_db)):
-    journal,article=payment_article(db,token);response.headers["Cache-Control"]="no-store"
-    return {"title":article.title,"journal_name":journal.name,"status":article.workflow_status,"apc_amount":article.apc_amount,"apc_currency":article.apc_currency,"payment_instructions":article.payment_instructions,"editor_email":db.get(Editor,journal.editor_id).email}
+class Rejection(BaseModel):
+    comments:str=Field(min_length=5,max_length=5000)
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
 
-@router.post("/article-payments")
-def author_reference(data:PaymentReference,response:Response,token:str=Header(alias="X-Article-Payment-Token",min_length=40,max_length=100),db:Session=Depends(get_db)):
-    journal,article=payment_article(db,token);record_payment(db,article,journal,data.transaction_id,"Author payment link");db.commit();response.headers["Cache-Control"]="no-store"
-    return {"message":"Thank you. Your transaction reference has been sent to the editor for verification.","status":"PaymentReview"}
+@router.post("/editor/articles/{article_id}/reject")
+def reject_article(article_id:int,data:Rejection,editor:Editor=Depends(editor_account),db:Session=Depends(get_db)):
+    journal,article=private_article(db,editor,article_id)
+    if article.status!="Submitted": raise HTTPException(409,"Only a submitted article can be rejected")
+    event(article,"Rejected",editor.id,data.comments)
+    queue_authors(db,article,journal,"article_rejected","rejected-"+str(len(article.workflow_history)),{"review_comments":data.comments})
+    notify(db,editor,"Article rejected: "+article.title,"Rejection comments have been queued for all authors. Upload their revision in the same article record.",f"/dashboard/articles/{article.id}/edit")
+    journal.updated_at=now();db.commit();return workflow_output(db,article)
+
+class ManuscriptUpdate(BaseModel):
+    title:str=Field(min_length=1,max_length=300)
+    author_details:list[AuthorContact]=Field(min_length=1,max_length=50)
+    word_base64:str|None=Field(default=None,max_length=13981020)
+    model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
+
+@router.patch("/editor/articles/{article_id}/manuscript")
+def revise_manuscript(article_id:int,data:ManuscriptUpdate,editor:Editor=Depends(editor_account),db:Session=Depends(get_db)):
+    journal,article=private_article(db,editor,article_id)
+    if article.status not in {"Submitted","Rejected"}: raise HTTPException(409,"Only submitted or rejected manuscripts can be revised")
+    from app.doi_service import protect_article
+    protect_article(db,article)
+    if article.status=="Rejected" and not data.word_base64: raise HTTPException(422,"Upload the revised Word document to resubmit this article")
+    if data.word_base64:
+        previous_hash=hashlib.sha256(article.word_content).hexdigest() if article.word_content else ""
+        article.word_content=validate_word(data.word_base64)
+        # A revision invalidates the old final PDF; retain its fingerprint in the audit history.
+        article.pdf_content=None;article.pdf_size=0;article.pdf_filename=None
+    article.title=data.title
+    article.author_details=[{**author.model_dump(),"email":str(author.email).lower()} for author in data.author_details]
+    article.authors=[author["name"] for author in article.author_details]
+    article.submitter_name=article.author_details[0]["name"];article.submitter_email=article.author_details[0]["email"]
+    article.doi_metadata={**(article.doi_metadata or {}),"creators":[{"name":a["name"],"affiliation":a["affiliation"],"orcid":""} for a in article.author_details],"rights_confirmed":False}
+    event(article,"Submitted",editor.id,"Revised Word manuscript uploaded; previous SHA-256: "+previous_hash if data.word_base64 else "Author details updated")
+    if data.word_base64: queue_authors(db,article,journal,"article_received","revision-"+str(len(article.workflow_history)))
+    journal.updated_at=now();db.commit();return article_output(db,article)
+
+@router.post("/editor/articles/{article_id}/emails/retry")
+def retry_author_emails(article_id:int,editor:Editor=Depends(editor_account),db:Session=Depends(get_db)):
+    _,article=private_article(db,editor,article_id)
+    for row in db.scalars(select(ArticleWorkflowEmail).where(ArticleWorkflowEmail.article_id==article.id,ArticleWorkflowEmail.status=="Failed").with_for_update()):
+        row.status="Pending";row.attempts=0;row.next_attempt_at=now();row.lease_until=None;row.last_error=""
+    db.commit();return workflow_output(db,article)

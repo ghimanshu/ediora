@@ -35,3 +35,6 @@ Every template and the layout also supports `${app_name}`, `${frontend_url}`, an
 Files are read for every email, with no application cache. Docker Compose mounts this folder read-only into both API and DOI worker; editing a file on the host affects the next email without rebuilding. Other deployments must copy/mount this folder beside `app/` in both services. Already sent emails do not change. Adding an unrelated new event requires wiring its template and placeholders in code.
 
 Run `python -m pytest tests/test_email_templates.py -q` from the backend (or through the API container) to check template coverage, rendering, HTML escaping and attachments. Never put real tokens, passwords or recipient data into the template files or test fixtures.
+
+
+Author workflow templates and placeholders are documented in ../ArticleWorkflow.md. These messages use the editor email as Reply-To. Acceptance sends an attached PDF letter; encrypted profile bank details are decrypted by article-mail-worker at send time. Authors reply with transaction IDs; no payment link is used.

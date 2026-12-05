@@ -1,5 +1,5 @@
 {
-  "subject": "Verify your Edora email",
-  "text": "Welcome to Edora!\n\nVerify your email within ${verification_minutes} minutes:\n${verification_url}\n\nIf you did not register, ignore this email.",
-  "html": "<div style=\"white-space:pre-wrap;line-height:1.7\">Welcome to Edora!\n\nVerify your email within ${verification_minutes} minutes:\n${verification_url}\n\nIf you did not register, ignore this email.</div>\n<p style=\"margin-top:24px\"><a style=\"display:inline-block;padding:10px 16px;background:#214d3e;color:white;text-decoration:none;border-radius:5px\" href=\"${verification_url}\">Verify email</a></p>"
+  "subject": "Verify your JournalSetu email",
+  "text": "Welcome to JournalSetu!\n\nVerify your email within ${verification_minutes} minutes:\n${verification_url}\n\nIf you did not register, ignore this email.",
+  "html": "<div style=\"white-space:pre-wrap;line-height:1.7\">Welcome to JournalSetu!\n\nVerify your email within ${verification_minutes} minutes:\n${verification_url}\n\nIf you did not register, ignore this email.</div>\n<p style=\"margin-top:24px\"><a style=\"display:inline-block;padding:10px 16px;background:#214d3e;color:white;text-decoration:none;border-radius:5px\" href=\"${verification_url}\">Verify email</a></p>"
 }

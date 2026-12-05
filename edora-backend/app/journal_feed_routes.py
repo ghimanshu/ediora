@@ -1,3 +1,4 @@
+from app.journal_identity import journal_identity
 from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlencode
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
@@ -119,7 +120,7 @@ def journal_info(editor_code: str = Path(pattern=r"^[a-z0-9]{8}$"),journal_slug:
     journal_id=public_journal_id(db,editor_code,journal_slug)
     journal=db.get(EditorJournal,journal_id)
     editor=db.get(Editor,journal.editor_id)
-    return {"editor_code":editor_code,"journal_slug":journal_slug,"journal_info":PublicJournalInfo.model_validate(journal.journal_info or {}).model_dump(),"editor_email":editor.email,"updated_at":journal.updated_at}
+    return {"editor_code":editor_code,"journal_slug":journal_slug,"journal_info":PublicJournalInfo.model_validate(journal_identity(journal)).model_dump(),"editor_email":editor.email,"updated_at":journal.updated_at}
 
 
 @router.get("/{editor_code}/{journal_slug}/archive-tree")

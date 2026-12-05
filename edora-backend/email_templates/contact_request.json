@@ -1,5 +1,5 @@
 {
-  "subject": "New Edora contact request",
+  "subject": "New JournalSetu contact request",
   "text": "Name: ${sender_name}\nEmail: ${sender_email}\n\n${message}",
   "html": "<div style=\"white-space:pre-wrap;line-height:1.7\">Name: ${sender_name}\nEmail: ${sender_email}\n\n${message}</div>"
 }

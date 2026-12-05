@@ -1,4 +1,4 @@
-﻿# Hosting Recommendation for Edora
+﻿# Hosting Recommendation for JournalSetu
 
 Reviewed: **30 November 2026**. Currency: **INR**, assuming purchase from India. This is a planning guide; no hosting purchase, deployment or application change has been made.
 

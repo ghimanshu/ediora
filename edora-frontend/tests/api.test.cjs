@@ -14,7 +14,7 @@ function loadModule(relativePath, fetch) {
   }).outputText;
   const module = { exports: {} };
   vm.runInNewContext(source, {
-    module, exports: module.exports, require, fetch: async (url, options) => {
+    module, exports: module.exports, require: name => name === "../../../lib/auth-cookie" ? {SESSION_COOKIE:"journalsetu_session",LEGACY_SESSION_COOKIE:"edora_session"} : require(name), fetch: async (url, options) => {
       if (relativePath === "src/app/api/[...path]/route.ts" && String(url).endsWith("/api/v1/auth/me") && options?.headers?.Authorization) return Response.json({ public_code: "ab12cd34" });
       return fetch(url, options);
     }, Buffer, AbortSignal, process, URL, URLSearchParams,
@@ -25,7 +25,7 @@ process.env.INTERNAL_API_KEY = "test-internal-key";
 // Existing forwarding tests use an authenticated website request for dashboard mutations.
 function testRequest(url, init) {
   const request = new NextRequest(url, init);
-  if (request.method !== "GET" && /\/api\/(?:editor\/|admin\/|website\/template|auth\/logout)/.test(url) && !request.cookies.has("edora_session")) request.cookies.set("edora_session", "test-session");
+  if (request.method !== "GET" && /\/api\/(?:editor\/|admin\/|website\/template|auth\/logout)/.test(url) && !request.cookies.has("journalsetu_session")) request.cookies.set("journalsetu_session", "test-session");
   return request;
 }
 const context = (route) => ({ params: Promise.resolve({ path: route.split("/") }) });
@@ -232,7 +232,7 @@ test("private PDF downloads forward bytes with the editor session", async () => 
   const bytes = new TextEncoder().encode("%PDF-1.4\n%%EOF");
   let auth;
   const { GET } = loadModule("src/app/api/[...path]/route.ts", async (_url, options) => { auth = options.headers.Authorization; return new Response(bytes, { headers: { "content-type": "application/pdf" } }); });
-  const result = await GET(testRequest("http://localhost:3000/api/editor/articles/1/pdf?journal_id=7", { headers: { cookie: "edora_session=test-session" } }), context("editor/articles/1/pdf"));
+  const result = await GET(testRequest("http://localhost:3000/api/editor/articles/1/pdf?journal_id=7", { headers: { cookie: "journalsetu_session=test-session" } }), context("editor/articles/1/pdf"));
   assert.equal(result.status, 200);
   assert.equal(result.headers.get("content-type"), "application/pdf");
   assert.equal(auth, "Bearer test-session");
@@ -351,7 +351,7 @@ test("deployment requests and version previews use authenticated internal routes
   const created=await proxy.POST(testRequest(`${origin}/api/editor/journal/deployments?journal_id=7`,{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({expected_updated_at:'2026-11-22T00:00:00Z',expected_page_count:4})}),context('editor/journal/deployments'));
   assert.equal(created.status,200);
   assert.equal(forwarded.options.headers['X-Editor-Code'],'ab12cd34');
-  const preview=await proxy.GET(testRequest(`${origin}/api/admin/deployments/1/site/index.html`, {headers:{cookie:"edora_session=test-session"}}),context('admin/deployments/1/site/index.html'));
+  const preview=await proxy.GET(testRequest(`${origin}/api/admin/deployments/1/site/index.html`, {headers:{cookie:"journalsetu_session=test-session"}}),context('admin/deployments/1/site/index.html'));
   assert.equal(preview.status,200);
   assert.equal(preview.headers.get('content-type'),'text/html');
   assert.equal(await preview.text(),'<html>V1</html>');
@@ -363,7 +363,7 @@ test("notification inbox and read controls use internal authenticated routes", a
   const origin=process.env.APP_ORIGIN ?? "http://localhost:3000";
   let forwarded;
   const proxy=loadModule("src/app/api/[...path]/route.ts",async (url,options)=>{forwarded={url,options};return Response.json({id:1,is_read:true});});
-  const cookies={cookie:'edora_session=test-session'};
+  const cookies={cookie:'journalsetu_session=test-session'};
   const inbox=await proxy.GET(testRequest(`${origin}/api/notifications?unread_only=true`,{headers:cookies}),context('notifications'));
   assert.equal(inbox.status,200);
   assert.ok(forwarded.url.endsWith('/notifications?unread_only=true'));
@@ -388,7 +388,7 @@ test("DOI requests and admin queue actions remain on authenticated internal rout
     assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
     assert.equal(forwarded.options.headers.ZENODO_TOKEN,undefined);
   }
-  const pdf=await proxy.GET(testRequest(`${origin}/api/admin/doi-requests/3/pdf`,{headers:{cookie:'edora_session=test-session'}}),context('admin/doi-requests/3/pdf'));
+  const pdf=await proxy.GET(testRequest(`${origin}/api/admin/doi-requests/3/pdf`,{headers:{cookie:'journalsetu_session=test-session'}}),context('admin/doi-requests/3/pdf'));
   assert.equal(pdf.headers.get('content-type'),'application/pdf');
   assert.equal(await pdf.text(),'%PDF-test');
 });
@@ -398,7 +398,7 @@ test("DOI article activity traces use an authenticated internal read route", asy
   let forwarded;
   const proxy=loadModule("src/app/api/[...path]/route.ts",async (url,options)=>{forwarded={url,options};return Response.json({items:[],total:0});});
   const path='admin/doi-requests/3/activities';
-  const result=await proxy.GET(testRequest(`http://localhost:3000/api/${path}?offset=20&limit=20`,{headers:{cookie:"edora_session=test-session"}}),context(path));
+  const result=await proxy.GET(testRequest(`http://localhost:3000/api/${path}?offset=20&limit=20`,{headers:{cookie:"journalsetu_session=test-session"}}),context(path));
   assert.equal(result.status,200);
   assert.ok(forwarded.url.endsWith(path+'?offset=20&limit=20'));
   assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
@@ -409,7 +409,7 @@ test("DOI request workspace loads a single request through the internal API", as
   let forwarded;
   const proxy=loadModule("src/app/api/[...path]/route.ts",async (url,options)=>{forwarded={url,options};return Response.json({id:3});});
   const path='admin/doi-requests/3';
-  const result=await proxy.GET(testRequest(`http://localhost:3000/api/${path}`,{headers:{cookie:'edora_session=test-session'}}),context(path));
+  const result=await proxy.GET(testRequest(`http://localhost:3000/api/${path}`,{headers:{cookie:'journalsetu_session=test-session'}}),context(path));
   assert.equal(result.status,200);assert.ok(forwarded.url.endsWith(path));
   assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
 });
@@ -419,7 +419,7 @@ test("editor article and volume edit pages load details and switch publication t
   let forwarded;
   const proxy=loadModule("src/app/api/[...path]/route.ts",async (url,options)=>{forwarded={url,options};return Response.json({id:8,status:'Published'});});
   for(const path of ['editor/articles/8','editor/volumes/9']) {
-    const result=await proxy.GET(testRequest(`http://localhost:3000/api/${path}`,{headers:{cookie:'edora_session=test-session'}}),context(path));
+    const result=await proxy.GET(testRequest(`http://localhost:3000/api/${path}`,{headers:{cookie:'journalsetu_session=test-session'}}),context(path));
     assert.equal(result.status,200);assert.ok(forwarded.url.endsWith(path));assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
   }
   const origin=process.env.APP_ORIGIN ?? 'http://localhost:3000';const path='editor/articles/8/status';
@@ -435,7 +435,7 @@ test("admin and editor hierarchy management stays on scoped internal API routes"
   for(const scope of ['editor','admin']) {
     for(const resource of ['volumes','issues','articles']) {
       const path=`${scope}/${resource}/4`;
-      const result=await proxy.GET(testRequest(`${origin}/api/${path}?journal_id=2`,{headers:{cookie:'edora_session=test-session'}}),context(path));
+      const result=await proxy.GET(testRequest(`${origin}/api/${path}?journal_id=2`,{headers:{cookie:'journalsetu_session=test-session'}}),context(path));
       assert.equal(result.status,200);assert.ok(forwarded.url.endsWith(path+'?journal_id=2'));assert.equal(forwarded.options.headers.Authorization,'Bearer test-session');
     }
     const path=`${scope}/issues`;
@@ -503,4 +503,17 @@ test("private account settings and logo updates use the authenticated internal p
   assert.equal(JSON.parse(calls[1].options.body).image_base64,image);
   const denied=await routes.PATCH(testRequest(`${origin}/api/editor/account-settings`,{method:"PATCH",headers:{origin:"https://other.example"},body:"{}"}),context("editor/account-settings"));
   assert.equal(denied.status,403);
+});
+
+
+test("JournalSetu accepts existing sessions and retires the legacy cookie at login and logout",async()=>{
+ const origin=process.env.APP_ORIGIN??"http://localhost:3000";let forwarded;
+ const routes=loadModule("src/app/api/[...path]/route.ts",async(url,options)=>{forwarded=options;return String(url).endsWith("/auth/login")?Response.json({access_token:"new-session",expires_in:3600}):String(url).endsWith("/auth/logout")?new Response(null,{status:204}):Response.json({id:1});});
+ const read=await routes.GET(new NextRequest(`${origin}/api/editor/journal`,{headers:{cookie:"edora_session=existing-session"}}),context("editor/journal"));
+ assert.equal(read.status,200);assert.equal(forwarded.headers.Authorization,"Bearer existing-session");
+ const login=await routes.POST(new NextRequest(`${origin}/api/auth/login`,{method:"POST",headers:{origin},body:JSON.stringify({email:"editor@example.com",password:"example"})}),context("auth/login"));
+ assert.equal(login.cookies.get("journalsetu_session").value,"new-session");assert.equal(login.cookies.get("edora_session").value,"");
+ const logout=await routes.POST(new NextRequest(`${origin}/api/auth/logout`,{method:"POST",headers:{origin,cookie:"edora_session=existing-session"},body:"{}"}),context("auth/logout"));
+ assert.equal(logout.status,204);assert.equal(forwarded.headers.Authorization,"Bearer existing-session");
+ assert.equal(logout.cookies.get("journalsetu_session").value,"");assert.equal(logout.cookies.get("edora_session").value,"");
 });

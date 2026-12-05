@@ -7,5 +7,5 @@ export default function PortalChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   if (/^\/[a-z0-9]{8}\/[a-z0-9]+(?:-[a-z0-9]+)*\/[^/]+\/?$/.test(pathname)) return <>{children}</>;
   const authPage = ["/login", "/register", "/verify-email", "/resend-verification"].includes(pathname);
-  return <><Header /><main className={authPage ? "auth-main" : undefined}>{children}</main><footer><Link className="brand" href="/">edora</Link><p>Thoughtful publishing starts with thoughtful people.</p><small>© {new Date().getFullYear()} Edora · Editor portal</small></footer></>;
+  return <><Header /><main className={authPage ? "auth-main" : pathname === "/" ? "journalsetu-home-main" : undefined}>{children}</main><footer><Link className="brand journalsetu-brand" href="/">JournalSetu</Link><p>A bridge from research to readership.</p><small>© {new Date().getFullYear()} JournalSetu · Editor portal</small></footer></>;
 }

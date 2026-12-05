@@ -46,7 +46,8 @@ def metadata_for(db,article):
     volume=db.get(JournalVolume,issue.volume_id) if issue else None
     info=DoiMetadata.model_validate(article.doi_metadata or {})
     errors=[]
-    if journal.status!="Published" or article.status!="Published": errors.append("Publish the journal and article")
+    eligible=article.status=="Published" or (article.workflow_status=="Approved" and article.status=="Approved" and article.payment_verified_at is not None)
+    if journal.status!="Published" or not eligible: errors.append("Publish the journal and approve payment for the article before requesting DOI")
     if not issue or not volume or not volume.is_published or not issue.is_published or not issue.published_at or issue.published_at.replace(tzinfo=None)>now().replace(tzinfo=None) or volume.published_at and volume.published_at.replace(tzinfo=None)>now().replace(tzinfo=None): errors.append("Assign a published or archived volume and issue with an effective publication date")
     if not article.pdf_size: errors.append("Upload the final PDF")
     if not article.abstract.strip(): errors.append("Add an abstract")
@@ -76,7 +77,7 @@ def create_request(db,article,account):
     if existing: raise HTTPException(409,"A DOI request already exists for this article and environment")
     metadata=metadata_for(db,article)
     tracking=secrets.token_hex(16)
-    metadata["notes"]="Edora DOI request "+tracking
+    metadata["notes"]="JournalSetu DOI request "+tracking
     row=ArticleDoiRequest(article_id=article.id,requested_by=account.id,environment=settings.zenodo_environment,
         metadata_snapshot=metadata,pdf_snapshot=article.pdf_content,pdf_sha256=hashlib.sha256(article.pdf_content).hexdigest(),tracking_key=tracking,article_version=article.article_version)
     if article.source_article_id:
@@ -117,7 +118,7 @@ def refresh_snapshot(db,row):
     from app.models import JournalArticle
     article=db.scalar(select(JournalArticle).where(JournalArticle.id==row.article_id).with_for_update())
     metadata=metadata_for(db,article)
-    row.metadata_snapshot={**metadata,"notes":"Edora DOI request "+row.tracking_key}
+    row.metadata_snapshot={**metadata,"notes":"JournalSetu DOI request "+row.tracking_key}
     row.pdf_snapshot=article.pdf_content
     row.pdf_sha256=hashlib.sha256(article.pdf_content).hexdigest()
     row.source_fingerprint=fingerprint(metadata,article.pdf_content)
