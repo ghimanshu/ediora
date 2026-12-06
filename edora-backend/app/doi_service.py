@@ -93,7 +93,7 @@ def create_request(db,article,account):
     body=f'DOI registration requested for "{article.title}" in {journal.name}. Reference #{row.id}.'
     notify_admins(db,"DOI registration requested",body,"/admin/doi-requests")
     notify(db,owner,"DOI request received",body,"/dashboard/articles")
-    queue_mail(db,db.scalars(select(Editor.email).where(Editor.role=="super_admin",Editor.is_active.is_(True))).all(),"DOI registration requested",body,template_name="doi_requested",template_context={"article_title":article.title,"journal_name":journal.name,"request_id":row.id,"review_url":settings.frontend_url+"/admin/doi-requests"})
+    queue_mail(db,db.scalars(select(Editor.email).where(Editor.role=="super_admin",Editor.is_active.is_(True))).all(),"DOI registration requested",body,template_name="doi_requested",template_context={"journal_id":journal.id,"article_title":article.title,"journal_name":journal.name,"request_id":row.id,"review_url":settings.frontend_url+"/admin/doi-requests"})
     db.commit()
     return row
 
@@ -127,6 +127,11 @@ def refresh_snapshot(db,row):
 
 def queue_mail(db,recipients,subject,body,*,template_name="",template_context=None):
     from app.models import DoiEmailOutbox
+    template_context=dict(template_context or {})
+    if template_context.get("journal_id"):
+        from app.journal_identity import journal_identity
+        journal=db.get(EditorJournal,template_context["journal_id"])
+        if journal: template_context.update(journal_name=journal.name,journal_description=journal_identity(journal)["description"])
     for recipient in set(recipients): db.add(DoiEmailOutbox(recipient=recipient,subject=subject,body=body,template_name=template_name,template_context=template_context or {}))
 
 

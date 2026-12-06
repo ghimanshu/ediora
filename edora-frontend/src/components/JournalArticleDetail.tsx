@@ -1,0 +1,13 @@
+"use client";
+import {useEffect,useState} from "react";
+import CitationFormats from "@/components/CitationFormats";
+import type {CitationMetadata} from "@/lib/citation-runtime";
+type Detail={article:{id:number;title:string;authors:string[];abstract:string;pages?:string;article_url:string|null;doi_url?:string|null;citation_metadata?:CitationMetadata};issue:{title:string;volume:string;number:string}};
+export default function JournalArticleDetail({editorCode,journalSlug,articleId}:{editorCode:string;journalSlug:string;articleId:number}){
+ const [data,setData]=useState<Detail|null>(null),[error,setError]=useState(""),[retry,setRetry]=useState(0);
+ useEffect(()=>{const controller=new AbortController();setData(null);setError("");const query=new URLSearchParams({editor_code:editorCode,journal_slug:journalSlug,article_id:String(articleId)});fetch(`/api/journal/article?${query}`,{cache:"no-store",signal:controller.signal}).then(async response=>{const result=await response.json();if(!response.ok)throw Error(typeof result.detail==="string"?result.detail:"Could not load this article.");if(result.editor_code!==editorCode||result.journal_slug!==journalSlug||result.article?.id!==articleId)throw Error("Unexpected article data.");if(!controller.signal.aborted)setData(result);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);});return()=>controller.abort();},[editorCode,journalSlug,articleId,retry]);
+ if(error)return <div role="alert"><p>{error}</p><button onClick={()=>setRetry(value=>value+1)}>Retry</button></div>;
+ if(!data)return <p role="status">Loading article...</p>;
+ const {article,issue}=data;
+ return <article className="journal-article-detail"><a className="journal-article-back" href={`/${editorCode}/${journalSlug}/current`}>&larr; Current issue</a><h1>{article.title}</h1><p className="journal-detail-authors">{article.authors.join(", ")}</p><p className="journal-article-context">Volume {issue.volume} &middot; Issue {issue.number}{article.pages?` - Pages ${article.pages}`:""}</p><div className="journal-article-actions">{article.article_url&&/^https?:\/\//i.test(article.article_url)&&<a className="journal-pdf-link" href={article.article_url} target="_blank" rel="noopener noreferrer">View PDF &#8599;</a>}{article.doi_url?.startsWith("https://doi.org/")&&<a className="journal-pdf-link" href={article.doi_url} target="_blank" rel="noopener noreferrer">View DOI &#8599;</a>}</div><h2>Abstract</h2><p className="journal-article-text">{article.abstract||"No abstract is available."}</p><h2>How to Cite</h2><CitationFormats metadata={article.citation_metadata}/></article>;
+}

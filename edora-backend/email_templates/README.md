@@ -38,3 +38,8 @@ Run `python -m pytest tests/test_email_templates.py -q` from the backend (or thr
 
 
 Author workflow templates and placeholders are documented in ../ArticleWorkflow.md. These messages use the editor email as Reply-To. Acceptance sends an attached PDF letter; encrypted profile bank details are decrypted by article-mail-worker at send time. Authors reply with transaction IDs; no payment link is used.
+
+
+Journal-related messages use `${journal_name}` and `${journal_description}` in the shared email header. Platform messages retain JournalSetu as the header. All messages include a Powered by JournalSetu website link in the footer. Shared layout placeholders are `${email_header_name}` and `${email_header_description}`.
+
+The powered-by footer uses `${platform_website_url}`, configured by PLATFORM_WEBSITE_URL (default https://journalsetu.com), independently of application action links.

@@ -19,6 +19,7 @@ from app.journal_routes import editor_account,own_journal
 from app.article_volume_routes import article_output,find_article
 from app.automatic_issues import automatic_issue,frequency,period
 from app.notifications import notify
+from app.journal_identity import journal_identity
 
 router=APIRouter(prefix="/api/v1")
 class AuthorContact(BaseModel):
@@ -70,7 +71,7 @@ def event(article,stage,actor,note=""):
     article.updated_at=now()
 
 def queue_authors(db,article,journal,template,event_key,extra=None):
-    context={"journal_name":journal.name,"article_title":article.title,"article_id":article.id,"authors":", ".join(article.authors),"editor_email":db.get(Editor,journal.editor_id).email,"apc_amount":article.apc_amount or "0.00","apc_currency":article.apc_currency or "INR","payment_instructions":article.payment_instructions or "Contact the editorial office for payment instructions.",**(extra or {})}
+    context={"journal_description":journal_identity(journal)["description"],"journal_name":journal.name,"article_title":article.title,"article_id":article.id,"authors":", ".join(article.authors),"editor_email":db.get(Editor,journal.editor_id).email,"apc_amount":article.apc_amount or "0.00","apc_currency":article.apc_currency or "INR","payment_instructions":article.payment_instructions or "Contact the editorial office for payment instructions.",**(extra or {})}
     seen=set()
     for author in article.author_details:
         email=author.get("email","").lower()

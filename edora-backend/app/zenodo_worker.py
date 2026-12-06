@@ -192,7 +192,7 @@ def complete(db,row):
     notify(db,owner,label,body,"/dashboard/articles");notify_admins(db,label,body,"/admin/doi-requests")
     recipients=list(db.scalars(select(Editor.email).where(Editor.role=="super_admin",Editor.is_active.is_(True))).all())
     if row.environment=="production" and row.operation!="metadata_correction": recipients.append(owner.email)
-    queue_mail(db,recipients,label,body,template_name="doi_corrected" if row.operation=="metadata_correction" else "doi_registered" if row.environment=="production" else "doi_sandbox_completed",template_context={"article_title":article.title,"doi_url":row.doi_url,"record_url":row.record_url,"review_url":settings.frontend_url+"/admin/doi-requests"})
+    queue_mail(db,recipients,label,body,template_name="doi_corrected" if row.operation=="metadata_correction" else "doi_registered" if row.environment=="production" else "doi_sandbox_completed",template_context={"journal_id":article.journal_id,"article_title":article.title,"doi_url":row.doi_url,"record_url":row.record_url,"review_url":settings.frontend_url+"/admin/doi-requests"})
     return owner.email,label,body
 
 def process_one(transport=None):
@@ -232,7 +232,7 @@ def process_one(transport=None):
                     article=db.get(JournalArticle,current.article_id);journal=db.get(EditorJournal,article.journal_id);owner=db.get(Editor,journal.editor_id)
                     subject="DOI prepared for admin review";body=f'Article: {article.title}. Request #{current.id}. The reserved DOI is not active yet.'
                     notify(db,owner,subject,body,"/dashboard/articles");notify_admins(db,subject,body,"/admin/doi-requests")
-                    queue_mail(db,db.scalars(select(Editor.email).where(Editor.role=="super_admin",Editor.is_active.is_(True))).all(),subject,body,template_name="doi_prepared",template_context={"article_title":article.title,"request_id":current.id,"reserved_doi":current.reserved_doi,"review_url":settings.frontend_url+"/admin/doi-requests"})
+                    queue_mail(db,db.scalars(select(Editor.email).where(Editor.role=="super_admin",Editor.is_active.is_(True))).all(),subject,body,template_name="doi_prepared",template_context={"journal_id":article.journal_id,"article_title":article.title,"request_id":current.id,"reserved_doi":current.reserved_doi,"review_url":settings.frontend_url+"/admin/doi-requests"})
                     current.history=[*current.history,{"status":current.status,"code":"PREPARATION_NOTIFIED","hash":current.prepared_sha256,"at":now().isoformat()}]
                     row.history=current.history
             if complete_record:

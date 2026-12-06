@@ -128,6 +128,10 @@ def create_journal(data: JournalCreate, editor: Editor = Depends(editor_account)
             db.add(EditorJournalPage(journal_id=journal.id, position=position, source_type="admin", menu_group=page.menu_group, **safe.model_dump()))
         for offset, page in enumerate(data.new_pages):
             db.add(EditorJournalPage(journal_id=journal.id, position=len(data.page_ids) + offset, **page.model_dump()))
+        if "disclaimer" not in all_slugs:
+            if len(all_slugs)>=100: raise HTTPException(422,"Reserve one of the 100 page slots for the default Disclaimer page")
+            from app.policy_content import DISCLAIMER_HTML
+            db.add(EditorJournalPage(journal_id=journal.id,title="Disclaimer",slug="disclaimer",content_html=DISCLAIMER_HTML,source_type="admin",menu_group="",position=len(all_slugs)))
         db.commit()
     except IntegrityError:
         db.rollback()

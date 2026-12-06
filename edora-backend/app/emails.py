@@ -59,12 +59,12 @@ def send_email(to: str, subject: str, body: str, attachments=()):
         message.add_attachment(content,maintype=maintype,subtype=subtype,filename=filename)
     deliver(message)
 
-def send_manuscript_email(to: str, journal_name: str, submission):
+def send_manuscript_email(to: str, journal_name: str, submission, journal_description=""):
     message = EmailMessage()
     message["From"] = settings.email_from
     message["To"] = to
     message["Reply-To"] = submission.submitter_email
-    subject,body=render_email("manuscript_submission",{"journal_name":journal_name,"submission_id":submission.id,"submitter_name":submission.submitter_name,"submitter_email":submission.submitter_email,"article_title":submission.title,"authors":", ".join(submission.authors),"how_to_cite":submission.how_to_cite,"abstract":submission.abstract})
+    subject,body=render_email("manuscript_submission",{"journal_name":journal_name,"journal_description":journal_description,"submission_id":submission.id,"submitter_name":submission.submitter_name,"submitter_email":submission.submitter_email,"article_title":submission.title,"authors":", ".join(submission.authors),"how_to_cite":submission.how_to_cite,"abstract":submission.abstract})
     message["Subject"] = subject
     message.set_content(str(body))
     message.add_alternative(body.html,subtype="html")

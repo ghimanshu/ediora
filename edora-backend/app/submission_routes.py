@@ -104,7 +104,7 @@ def submit(data: SubmissionInput, editor_code: str = Path(pattern=r"^[a-z0-9]{8}
     notify(db, editor, "New manuscript submission - " + journal.name, f"Article: {record.title}\nSubmitted by: {record.submitter_name} <{record.submitter_email}>\nAuthors: {', '.join(record.authors)}\n\n{record.abstract}", "/dashboard/articles")
     db.commit()
     try:
-        send_manuscript_email(editor.email,journal.name,record)
+        send_manuscript_email(editor.email,journal.name,record,journal_description=(journal.journal_info or {}).get("description") or next((section.get("content","") for section in journal.template_layout["sections"] if section["type"]=="header"),""))
     except Exception:
         return {"message":"Your manuscript was received. The editor notification is pending.","reference":record.id}
     record.notification_sent=True

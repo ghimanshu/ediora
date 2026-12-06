@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     super_admin_email: str = ""
     super_admin_password: str = ""
     database_url: str = "postgresql+psycopg://edora:edora@localhost:5432/edora"
+    platform_website_url: str = "https://journalsetu.com"
     frontend_url: str = "http://localhost:3000"
     smtp_host: str = "localhost"
     smtp_port: int = 1025

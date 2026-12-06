@@ -23,6 +23,7 @@ from app.journal_feed_routes import issue_conditions, serialize_issues, archived
 from app.config import settings
 from app.notifications import notify
 from app.email_templates import render_email
+from app.journal_identity import journal_identity
 from app.journal_schemas import JournalOutput
 
 logger = logging.getLogger(__name__)
@@ -86,15 +87,15 @@ def frozen_zip(db,journal,pages,editor):
         for name,payload in extra.items(): target.writestr(name,payload)
     return out.getvalue(),count
 
-def notify_admin(email, journal_name, version, count, editor_name, journal_id, request_id):
+def notify_admin(email, journal_name, version, count, editor_name, journal_id, request_id, journal_description=""):
     try:
-        routes.send_email(email,*render_email("deployment_requested",{"journal_name":journal_name,"version":version,"page_count":count,"editor_name":editor_name,"review_url":f"{settings.frontend_url}/admin/editor-journals/{journal_id}"}))
+        routes.send_email(email,*render_email("deployment_requested",{"journal_description":journal_description,"journal_name":journal_name,"version":version,"page_count":count,"editor_name":editor_name,"review_url":f"{settings.frontend_url}/admin/editor-journals/{journal_id}"}))
     except Exception:
         logger.warning("Deployment request %s saved; admin email delivery failed", request_id)
 
-def notify_requester(email, journal_name, version, count, journal_id):
+def notify_requester(email, journal_name, version, count, journal_id, journal_description=""):
     try:
-        routes.send_email(email,*render_email("deployment_received",{"journal_name":journal_name,"version":version,"page_count":count,"journal_url":f"{settings.frontend_url}/dashboard/journal/{journal_id}"}))
+        routes.send_email(email,*render_email("deployment_received",{"journal_description":journal_description,"journal_name":journal_name,"version":version,"page_count":count,"journal_url":f"{settings.frontend_url}/dashboard/journal/{journal_id}"}))
     except Exception:
         logger.warning("Deployment requester email delivery failed for journal %s", journal_id)
 
@@ -133,8 +134,8 @@ def request_deployment(data:Confirmation,background_tasks:BackgroundTasks,journa
     admins=db.scalars(select(Editor).where(Editor.role=="super_admin",Editor.is_active.is_(True))).all()
     for admin in admins:
         background_tasks.add_task(notify_admin, admin.email, journal.name, version, count,
-                                  f"{editor.first_name} {editor.last_name} ({editor.email})", journal.id, row.id)
-    background_tasks.add_task(notify_requester, editor.email, journal.name, version, count, journal.id)
+                                  f"{editor.first_name} {editor.last_name} ({editor.email})", journal.id, row.id, journal_description=journal_identity(journal)["description"])
+    background_tasks.add_task(notify_requester, editor.email, journal.name, version, count, journal.id, journal_description=journal_identity(journal)["description"])
     return summary(row)
 
 @router.get("/admin/editor-journals/{journal_id}/deployments")
