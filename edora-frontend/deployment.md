@@ -26,11 +26,21 @@ Back up PostgreSQL regularly to protected storage outside the VPS, together with
 
 Start from a directory where you want the checkout. Replace the repository URL if you use a different remote. The clone needs the latest `prod` branch containing these files.
 
+
+```powershell
+apt-get update
+apt-get install -y wget apt-transport-https software-properties-common
+. /etc/os-release
+wget -q "https://packages.microsoft.com/config/ubuntu/$VERSION_ID/packages-microsoft-prod.deb"
+dpkg -i packages-microsoft-prod.deb
+apt-get update
+apt-get install -y powershell
+
 ```powershell
 git clone --branch prod https://github.com/ghimanshu/ediora.git
 Set-Location ./ediora/edora-frontend
 # Run once on first deployment, and again to rebuild after an update.
-./deploy.ps1
+pwsh -File ./deploy.ps1
 ```
 
 ```powershell
@@ -41,10 +51,10 @@ docker compose --env-file .env.production logs --tail 100 frontend api doi-worke
 
 ```powershell
 # Update an existing checkout after backing up the database and configuration.
-Set-Location /path/to/ediora
+cd /path/to/ediora
 git pull --ff-only origin prod
-Set-Location ./edora-frontend
-./deploy.ps1
+cd ./edora-frontend
+pwsh -File ./deploy.ps1
 ```
 
 Store the backup securely off the VPS. Treat the backup and `.env.production` as sensitive.
