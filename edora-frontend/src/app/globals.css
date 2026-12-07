@@ -876,3 +876,23 @@ body:has(.auth-main)>footer{padding:10px 5%;flex-shrink:0}
 .message,.message.error{background:#fff5c7;color:#594300;border:1px solid #e6ca65}
 .notification-unread-row{background:#fff5c7}.notice-status.unread{background:#f8e8a0;color:#594300}
 @media(max-width:800px){.article-review-grid{grid-template-columns:1fr}.article-review-document iframe{height:450px}}
+
+/* Reviewer registration */
+.form-panel.auth-panel.reviewer-registration{max-width:920px}
+.reviewer-expertise{min-width:0;margin:8px 0 0;padding:20px;border:1px solid #dfe7e3;border-radius:8px;background:#f8faf8}
+.reviewer-expertise legend{padding:0 7px;font-size:1rem;font-weight:650;color:#214d3e}
+.reviewer-expertise>p{margin:0 0 14px;font-size:.8125rem;color:#63756b}
+.reviewer-expertise-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.auth-panel .reviewer-expertise-option{display:flex;flex-direction:row;align-items:flex-start;gap:9px;padding:10px 11px;border:1px solid #dce5df;border-radius:6px;background:#fff;font-size:.8125rem;font-weight:500;line-height:1.4;cursor:pointer}
+.auth-panel .reviewer-expertise-option:has(input:checked){border-color:#629d7c;background:#edf5ef}
+.auth-panel .reviewer-expertise-option input[type=checkbox]{flex:none;width:16px;height:16px;min-height:0;margin:1px 0 0;padding:0;accent-color:#356349}
+.auth-panel .reviewer-expertise-other{margin-top:16px}
+@media(max-width:750px){.reviewer-expertise-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.reviewer-expertise{padding:16px}.reviewer-expertise-grid{grid-template-columns:1fr}}
+
+.form-panel.auth-panel.registration-choice{max-width:550px}
+.registration-choice-options{display:grid;gap:12px;margin:22px 0}
+.registration-choice-options a{display:flex;flex-direction:column;gap:5px;padding:18px;border:1px solid #dce5df;border-radius:7px;background:#f8faf8;color:#214d3e;text-decoration:none}
+.registration-choice-options a:hover{border-color:#629d7c;background:#edf5ef}
+.registration-choice-options a:focus-visible{outline:2px solid #629d7c;outline-offset:2px}
+.registration-choice-options strong{font-size:1rem}.registration-choice-options span{font-size:.8125rem;color:#63756b;line-height:1.5}

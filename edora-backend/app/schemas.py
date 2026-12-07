@@ -21,7 +21,14 @@ class ProfileFields(EmailInput):
         return value.strip()
 
 class Register(ProfileFields):
-    password: str = Field(min_length=12, max_length=128)
+    password: str = Field(min_length=6, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def password_alphanumeric(cls, value):
+        if not any("a" <= char.lower() <= "z" for char in value) or not any("0" <= char <= "9" for char in value):
+            raise ValueError("Password must contain at least one letter and one number")
+        return value
 
 class EditorProfileInput(ProfileFields):
     model_config = ConfigDict(extra="forbid")
@@ -39,7 +46,7 @@ class EditorOutput(EmailInput):
     last_name: str
     phone: str
     gender: str
-    role: Literal["editor", "super_admin"]
+    role: Literal["editor", "super_admin", "reviewer"]
     is_active: bool
     is_verified: bool
     model_config = ConfigDict(from_attributes=True)

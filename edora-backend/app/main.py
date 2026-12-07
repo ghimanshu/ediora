@@ -67,3 +67,6 @@ app.include_router(announcement_router)
 
 from app.article_workflow import router as article_workflow_router
 app.include_router(article_workflow_router)
+
+from app.reviewer_routes import router as reviewer_router
+app.include_router(reviewer_router)
