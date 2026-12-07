@@ -85,7 +85,9 @@ def workflow_output(db,article):
     return {"journal_id":article.journal_id,"journal_name":db.get(EditorJournal,article.journal_id).name,"title":article.title,"id":article.id,"status":article.status if article.workflow_status!="Legacy" else "Legacy","author_details":article.author_details,"article_number":article.article_number,"has_word":bool(article.word_content),"accepted_at":article.accepted_at,"apc_amount":article.apc_amount if article.apc_amount is not None else account.apc_amount if account else "0.00","apc_currency":article.apc_currency or (account.apc_currency if account else "INR"),"payment_instructions":article.payment_instructions,"payment_reference":article.payment_reference,"payment_verified_at":article.payment_verified_at,"history":article.workflow_history,"has_acceptance_letter":bool(article.acceptance_letter),"emails":[{"id":row.id,"recipient":row.recipient,"template":row.template,"status":row.status,"attempts":row.attempts} for row in db.scalars(select(ArticleWorkflowEmail).where(ArticleWorkflowEmail.article_id==article.id).order_by(ArticleWorkflowEmail.id))]}
 
 def private_article(db,editor,article_id):
-    journal=db.scalar(select(EditorJournal).join(JournalArticle,JournalArticle.journal_id==EditorJournal.id).where(JournalArticle.id==article_id,EditorJournal.editor_id==editor.id).with_for_update())
+    query=select(EditorJournal).join(JournalArticle,JournalArticle.journal_id==EditorJournal.id).where(JournalArticle.id==article_id)
+    if editor.role!="super_admin": query=query.where(EditorJournal.editor_id==editor.id)
+    journal=db.scalar(query.with_for_update())
     if not journal: raise HTTPException(404,"Article not found")
     article=db.scalar(select(JournalArticle).where(JournalArticle.id==article_id).with_for_update().execution_options(populate_existing=True))
     return journal,article
@@ -143,15 +145,15 @@ def accept_article(article_id:int,data:Acceptance,editor:Editor=Depends(editor_a
     if article.status!="Submitted" or not (article.word_content or article.pdf_size): raise HTTPException(409,"Only a submitted manuscript awaiting review can be accepted")
     article.apc_amount=format(data.apc_amount,".2f");article.apc_currency=data.apc_currency;article.payment_instructions=data.payment_instructions;article.accepted_at=now()
     from app.account_routes import account_output
-    account=db.get(EditorAccountSettings,editor.id)
-    bank=account_output(account,editor.id)["bank_details"]
+    account=db.get(EditorAccountSettings,journal.editor_id)
+    bank=account_output(account,journal.editor_id)["bank_details"]
     if data.apc_amount>0 and not bank: raise HTTPException(422,"Add bank details in My account before accepting an article with publication charges")
     if len(article.author_details)!=len(article.authors) or any(not a.get("email") for a in article.author_details): raise HTTPException(422,"Add a name and email for every author before accepting")
     article.payment_token_hash=None;article.payment_token_expires_at=None
     article.acceptance_letter=acceptance_pdf(article,journal)
     event(article,"Accepted",editor.id,"Accepted; APC "+article.apc_currency+" "+article.apc_amount)
-    queue_authors(db,article,journal,"article_accepted","accepted-"+str(len(article.workflow_history)),{"bank_ciphertext":account.bank_ciphertext if account else None,"bank_editor_id":editor.id})
-    notify(db,editor,"Article accepted: "+article.title,"Acceptance letters and payment instructions are queued for all authors.",f"/dashboard/articles/{article.id}/edit")
+    queue_authors(db,article,journal,"article_accepted","accepted-"+str(len(article.workflow_history)),{"bank_ciphertext":account.bank_ciphertext if account else None,"bank_editor_id":journal.editor_id})
+    notify(db,db.get(Editor,journal.editor_id),"Article accepted: "+article.title,"Acceptance letters and payment instructions are queued for all authors.",f"/dashboard/articles/{article.id}/edit")
     journal.updated_at=now();db.commit();return workflow_output(db,article)
 
 @router.get("/editor/articles/{article_id}/acceptance-letter")
@@ -193,7 +195,7 @@ def review_payment(article_id:int,data:PaymentReview,editor:Editor=Depends(edito
     else:
         event(article,"Accepted",editor.id,data.note)
         queue_authors(db,article,journal,"article_payment_revision","payment-revision-"+str(len(article.workflow_history)),{"review_note":data.note})
-    notify(db,editor,"Payment "+("verified" if data.approved else "returned")+": "+article.title,"Author emails are queued.",f"/dashboard/articles/{article.id}/edit")
+    notify(db,db.get(Editor,journal.editor_id),"Payment "+("verified" if data.approved else "returned")+": "+article.title,"Author emails are queued.",f"/dashboard/articles/{article.id}/edit")
     journal.updated_at=now();db.commit();return workflow_output(db,article)
 
 
@@ -207,7 +209,7 @@ def reject_article(article_id:int,data:Rejection,editor:Editor=Depends(editor_ac
     if article.status!="Submitted": raise HTTPException(409,"Only a submitted article can be rejected")
     event(article,"Rejected",editor.id,data.comments)
     queue_authors(db,article,journal,"article_rejected","rejected-"+str(len(article.workflow_history)),{"review_comments":data.comments})
-    notify(db,editor,"Article rejected: "+article.title,"Rejection comments have been queued for all authors. Upload their revision in the same article record.",f"/dashboard/articles/{article.id}/edit")
+    notify(db,db.get(Editor,journal.editor_id),"Article rejected: "+article.title,"Rejection comments have been queued for all authors. Upload their revision in the same article record.",f"/dashboard/articles/{article.id}/edit")
     journal.updated_at=now();db.commit();return workflow_output(db,article)
 
 class ManuscriptUpdate(BaseModel):

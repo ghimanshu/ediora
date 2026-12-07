@@ -26,6 +26,12 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://edora:edora@db:5432/edora
       FRONTEND_URL: http://localhost:3000
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_USERNAME: ""
+      SMTP_PASSWORD: ""
+      SMTP_STARTTLS: "false"
+      SMTP_SSL: "false"
     depends_on:
       db:
         condition: service_healthy
@@ -43,6 +49,12 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://edora:edora@db:5432/edora
       FRONTEND_URL: http://localhost:3000
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_USERNAME: ""
+      SMTP_PASSWORD: ""
+      SMTP_STARTTLS: "false"
+      SMTP_SSL: "false"
     depends_on:
       api:
         condition: service_started
@@ -60,6 +72,12 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://edora:edora@db:5432/edora
       FRONTEND_URL: http://localhost:3000
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_USERNAME: ""
+      SMTP_PASSWORD: ""
+      SMTP_STARTTLS: "false"
+      SMTP_SSL: "false"
     depends_on:
       api:
         condition: service_started

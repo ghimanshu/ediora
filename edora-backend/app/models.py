@@ -27,6 +27,25 @@ class Editor(Base):
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
+
+class ReviewerProfile(Base):
+    __tablename__ = "reviewer_profiles"
+    reviewer_id: Mapped[int] = mapped_column(ForeignKey("editors.id", ondelete="CASCADE"), primary_key=True)
+    expertise: Mapped[list] = mapped_column(JSON, default=list)
+
+class ReviewerAssignment(Base):
+    __tablename__ = "reviewer_assignments"
+    __table_args__ = (UniqueConstraint("article_id", "reviewer_id", name="uq_reviewer_article"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("journal_articles.id", ondelete="CASCADE"), index=True)
+    reviewer_id: Mapped[int] = mapped_column(ForeignKey("editors.id", ondelete="CASCADE"), index=True)
+    comments: Mapped[str] = mapped_column(Text, default="", server_default="")
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_source: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
 class EditorAccountSettings(Base):
     __tablename__ = "editor_account_settings"
     editor_id: Mapped[int] = mapped_column(ForeignKey("editors.id", ondelete="CASCADE"), primary_key=True)
@@ -350,3 +369,25 @@ class ArticleWorkflowEmail(Base):
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=now)
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True),nullable=True)
     last_error: Mapped[str] = mapped_column(String(200),default="",server_default="")
+
+
+class EmailTemplate(Base):
+    __tablename__ = "email_templates"
+    name: Mapped[str] = mapped_column(String(80), primary_key=True)
+    subject: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    html: Mapped[str] = mapped_column(Text)
+    placeholders: Mapped[list] = mapped_column(JSON)
+
+class JournalEmailTemplate(Base):
+    __tablename__ = "journal_email_templates"
+    journal_id: Mapped[int] = mapped_column(ForeignKey("editor_journals.id", ondelete="CASCADE"), primary_key=True)
+    name: Mapped[str] = mapped_column(ForeignKey("email_templates.name", ondelete="RESTRICT"), primary_key=True)
+    subject: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    html: Mapped[str] = mapped_column(Text)
+
+class EmailTemplateLayout(Base):
+    __tablename__ = "email_template_layout"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    html: Mapped[str] = mapped_column(Text)

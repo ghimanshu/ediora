@@ -89,13 +89,13 @@ def frozen_zip(db,journal,pages,editor):
 
 def notify_admin(email, journal_name, version, count, editor_name, journal_id, request_id, journal_description=""):
     try:
-        routes.send_email(email,*render_email("deployment_requested",{"journal_description":journal_description,"journal_name":journal_name,"version":version,"page_count":count,"editor_name":editor_name,"review_url":f"{settings.frontend_url}/admin/editor-journals/{journal_id}"}))
+        routes.send_email(email,*render_email("deployment_requested",{"journal_description":journal_description,"journal_name":journal_name,"version":version,"page_count":count,"editor_name":editor_name,"review_url":f"{settings.frontend_url}/admin/editor-journals/{journal_id}"},journal_id=journal_id))
     except Exception:
         logger.warning("Deployment request %s saved; admin email delivery failed", request_id)
 
 def notify_requester(email, journal_name, version, count, journal_id, journal_description=""):
     try:
-        routes.send_email(email,*render_email("deployment_received",{"journal_description":journal_description,"journal_name":journal_name,"version":version,"page_count":count,"journal_url":f"{settings.frontend_url}/dashboard/journal/{journal_id}"}))
+        routes.send_email(email,*render_email("deployment_received",{"journal_description":journal_description,"journal_name":journal_name,"version":version,"page_count":count,"journal_url":f"{settings.frontend_url}/dashboard/journal/{journal_id}"},journal_id=journal_id))
     except Exception:
         logger.warning("Deployment requester email delivery failed for journal %s", journal_id)
 

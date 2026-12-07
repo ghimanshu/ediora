@@ -143,18 +143,22 @@ def list_users(offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100
     return {"items": db.scalars(select(Editor).where(*filters).order_by(Editor.id.desc()).offset(offset).limit(limit)).all(),
             "total": db.scalar(select(func.count()).select_from(Editor).where(*filters))}
 
-def managed_user(db, user_id):
+def managed_user(db, user_id, allow_admin=False):
     editor = db.scalar(select(Editor).where(Editor.id == user_id).with_for_update())
     if not editor:
         raise HTTPException(404, "User not found")
-    if editor.role == "super_admin":
+    if editor.role == "super_admin" and not allow_admin:
         raise HTTPException(403, "Super admin accounts are protected")
     return editor
 
 @router.patch("/admin/users/{user_id}", response_model=EditorOutput)
 def update_user(user_id: int, data: AdminUserUpdate, admin: Editor = Depends(current_admin),
                 db: DBSession = Depends(get_db)):
-    editor = managed_user(db, user_id)
+    editor = managed_user(db, user_id, allow_admin=True)
+    if editor.role == "super_admin" and not data.is_active:
+        raise HTTPException(403, "Super admin accounts cannot be deactivated here")
+    if editor.role == "editor" and (not data.last_name.strip() or not data.phone):
+        raise HTTPException(422, "Last name and phone are required for editors")
     email_changed = editor.email != data.email
     try:
         for key, value in data.model_dump(exclude={"password"}).items():

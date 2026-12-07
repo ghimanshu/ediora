@@ -1,13 +1,12 @@
-"""File-backed email rendering; reload files on every render, never evaluate code."""
+"""Database-backed email rendering; template values are escaped in HTML."""
 from datetime import datetime, timezone
 from html import escape
-from pathlib import Path
 from string import Template
-import json
 import re
 from app.config import settings
 
-TEMPLATE_DIR=Path(__file__).resolve().parent.parent / "email_templates"
+from app.database import SessionLocal
+from app.models import EmailTemplate, JournalEmailTemplate, EmailTemplateLayout
 
 class EmailBody(str):
     def __new__(cls,text,html):
@@ -15,9 +14,15 @@ class EmailBody(str):
         result.html=html
         return result
 
-def render_email(name,context=None):
+def render_email(name,context=None,journal_id=None):
     if not re.fullmatch(r"[a-z][a-z0-9_]*",name): raise ValueError("Invalid email template name")
-    spec=json.loads((TEMPLATE_DIR/(name+".json")).read_text(encoding="utf-8"))
+    with SessionLocal() as db:
+        template = db.get(JournalEmailTemplate, (journal_id, name)) if journal_id is not None else None
+        if journal_id is None: template = db.get(EmailTemplate, name)
+        layout = db.get(EmailTemplateLayout, 1)
+        if template is None or layout is None: raise ValueError("Email template is not configured")
+        spec={"subject":template.subject,"text":template.text,"html":template.html}
+        layout_html=layout.html
     values={"app_name":"JournalSetu","platform_website_url":settings.platform_website_url.rstrip("/"),"frontend_url":settings.frontend_url.rstrip("/"),"year":str(datetime.now(timezone.utc).year),**(context or {})}
     values={key:str(value) if value is not None else "" for key,value in values.items()}
     values["email_header_name"]=values.get("journal_name") or values["app_name"]
@@ -30,5 +35,5 @@ def render_email(name,context=None):
     content=Template(spec["html"]).substitute({key:escape(value,quote=True) for key,value in values.items()})
     layout_values={key:escape(value,quote=True) for key,value in values.items()}
     layout_values.update(subject=escape(subject),content=content)
-    html=Template((TEMPLATE_DIR/"layout.html").read_text(encoding="utf-8")).substitute(layout_values)
+    html=Template(layout_html).substitute(layout_values)
     return subject,EmailBody(text,html)

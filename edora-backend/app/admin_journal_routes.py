@@ -11,7 +11,7 @@ from app.database import get_db
 from app.models import Editor, EditorJournal, EditorJournalPage, JournalDeployment
 from app.routes import current_admin
 from app.journal_routes import journal_output
-from app.journal_schemas import JournalOutput, JournalStatus
+from app.journal_schemas import JournalOutput, JournalStatus, JournalInfo
 
 router = APIRouter(prefix="/api/v1/admin")
 
@@ -128,3 +128,60 @@ def update_admin_journal_status(journal_id:int,data:AdminJournalStatusUpdate,adm
     invalidate_preparations(db,list(db.scalars(select(JournalIssue.id).where(JournalIssue.journal_id==journal.id))))
     journal.updated_at=now();db.commit()
     return {"id":journal.id,"status":journal.status,"updated_at":journal.updated_at}
+
+
+@router.patch("/editor-journals/{journal_id}/info", response_model=AdminJournalDetail)
+def update_admin_journal_info(journal_id:int,data: JournalInfo,admin:Editor=Depends(current_admin),db:DBSession=Depends(get_db)):
+    from app.journal_routes import update_journal_info
+    journal=db.get(EditorJournal,journal_id)
+    if not journal: raise HTTPException(404,"Journal not found")
+    owner=db.get(Editor,journal.editor_id)
+    if not owner or owner.role!="editor": raise HTTPException(404,"Journal not found")
+    update_journal_info(data,editor=owner,db=db,journal_id=journal_id)
+    return view_editor_journal(journal_id,admin=admin,db=db)
+
+
+def journal_owner_for_admin(db, journal_id):
+    journal=db.get(EditorJournal,journal_id)
+    if not journal: raise HTTPException(404,"Journal not found")
+    owner=db.get(Editor,journal.editor_id)
+    if not owner or owner.role!="editor": raise HTTPException(404,"Journal not found")
+    return owner
+
+from app.template_schemas import TemplateInput
+from app.page_schemas import PageInput
+from app.journal_schemas import JournalPageOrder, JournalPageStatus
+from app.account_routes import LogoUpload
+from app import journal_routes, account_routes
+
+@router.patch("/editor-journals/{journal_id}/template",response_model=JournalOutput)
+def admin_journal_template(journal_id:int,data:TemplateInput,admin:Editor=Depends(current_admin),db:DBSession=Depends(get_db)):
+    return journal_routes.update_journal_template(data,editor=journal_owner_for_admin(db,journal_id),db=db,journal_id=journal_id)
+
+@router.patch("/editor-journals/{journal_id}/logo",response_model=JournalOutput)
+def admin_journal_logo(journal_id:int,data:LogoUpload,admin:Editor=Depends(current_admin),db:DBSession=Depends(get_db)):
+    return account_routes.upload_logo(data,journal_id=journal_id,editor=journal_owner_for_admin(db,journal_id),db=db)
+
+@router.post("/editor-journals/{journal_id}/pages",response_model=JournalOutput,status_code=201)
+def admin_add_journal_page(journal_id:int,data:PageInput,admin:Editor=Depends(current_admin),db:DBSession=Depends(get_db)):
+    return journal_routes.add_journal_page(data,editor=journal_owner_for_admin(db,journal_id),db=db,journal_id=journal_id)
+
+@router.patch("/editor-journals/{journal_id}/pages/order",response_model=JournalOutput)
+def admin_order_journal_pages(journal_id:int,data:JournalPageOrder,admin:Editor=Depends(current_admin),db:DBSession=Depends(get_db)):
+    return journal_routes.reorder_journal_pages(data,editor=journal_owner_for_admin(db,journal_id),db=db,journal_id=journal_id)
+
+@router.post("/editor-journals/{journal_id}/pages/library/{page_id}",response_model=JournalOutput)
+def admin_add_library_page(journal_id:int,page_id:int,admin:Editor=Depends(current_admin),db:DBSession=Depends(get_db)):
+    return journal_routes.activate_library_page(page_id,journal_id=journal_id,editor=journal_owner_for_admin(db,journal_id),db=db)
+
+@router.patch("/editor-journals/{journal_id}/pages/{page_id}/status",response_model=JournalOutput)
+def admin_page_status(journal_id:int,page_id:int,data:JournalPageStatus,admin:Editor=Depends(current_admin),db:DBSession=Depends(get_db)):
+    return journal_routes.set_admin_page_status(page_id,data,journal_id=journal_id,editor=journal_owner_for_admin(db,journal_id),db=db)
+
+@router.patch("/editor-journals/{journal_id}/pages/{page_id}",response_model=JournalOutput)
+def admin_edit_journal_page(journal_id:int,page_id:int,data:PageInput,admin:Editor=Depends(current_admin),db:DBSession=Depends(get_db)):
+    return journal_routes.update_journal_page(page_id,data,editor=journal_owner_for_admin(db,journal_id),db=db,journal_id=journal_id)
+
+@router.delete("/editor-journals/{journal_id}/pages/{page_id}",response_model=JournalOutput)
+def admin_delete_journal_page(journal_id:int,page_id:int,admin:Editor=Depends(current_admin),db:DBSession=Depends(get_db)):
+    return journal_routes.delete_own_page(page_id,journal_id=journal_id,editor=journal_owner_for_admin(db,journal_id),db=db)

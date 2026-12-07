@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import dynamic from "next/dynamic";
 import JournalStatusControl from "@/components/JournalStatusControl";
 import JournalStatusBadge from "@/components/JournalStatusBadge";
-import type { Journal, JournalInfo } from "@/lib/journals";
+import { journalPublicationMissing, type Journal, type JournalInfo } from "@/lib/journals";
+import WorkflowChecklist from "@/components/WorkflowChecklist";
 const loading = () => <div className="admin-panel journal-section-loading" role="status">Loading section…</div>;
 const JournalInfoPanel = dynamic(() => import("@/components/JournalInfoPanel"), { loading });
 const JournalTemplatePanel = dynamic(() => import("@/components/JournalTemplatePanel"), { loading });
@@ -39,7 +40,21 @@ export default function JournalDetails({ journal, onChanged }: { journal: Journa
     else return;
     event.preventDefault(); tabs.current[next]?.focus(); open(sections[next].id);
   }
+  const missing=journalPublicationMissing(journal.journal_info);
+  const dirty=JSON.stringify(info)!==JSON.stringify(journal.journal_info);
+  const checks:[string,string[],Section][]=[
+    ["Journal level",["Journal level"],"info"],
+    ["Editorial board",["Editorial board","Editors from at least two countries"],"editors"],
+    ["Publication frequency",["Frequency"],"publishing"],
+    ["Language",["Language"],"publishing"],
+    ["Review process",["Review process"],"publishing"],
+    ["Access",["Access"],"publishing"],
+    ["Copyright",["Copyright"],"publishing"],
+  ];
+  const steps=checks.map(([label,keys,section])=>({label,done:!keys.some(key=>missing.includes(key)),detail:keys.filter(key=>missing.includes(key)).join(", ")||undefined,onOpen:()=>open(section)}));
+  if(dirty)steps.push({label:"Save journal changes",done:false,detail:"Changes must be saved before publication.",onOpen:()=>open(active==="info"||active==="publishing"||active==="editors"?active:"info")});
+  steps.push({label:"Publish journal",done:journal.status==="Published",detail:journal.status!=="Published"?"Use the publication control at the top of the page.":undefined,onOpen:()=>open("info")});
   return <div className="journal-manager"><div className="journal-manager-banner publication-state-header" data-published={journal.status==="Published"}><div className="journal-banner-info"><div className="journal-banner-title"><h2 title={journal.name}>{journal.name}</h2><JournalStatusBadge status={journal.status} /></div><p><span>{journal.pages.length} pages</span><span>Personal template</span><span className="journal-banner-slug" title={journal.slug}>{journal.slug}</span></p></div><JournalStatusControl journal={journal} onChanged={onChanged} disabled={infoSaving} /></div><div className="journal-section-toolbar"><span>Manage your journal</span></div><div className="journal-section-navigation"><div className="journal-section-tabs" role="tablist" aria-label="Journal management sections">{sections.map((section, index) => <button ref={element => { tabs.current[index] = element; }} key={section.id} type="button" role="tab" disabled={infoSaving} id={`journal-tab-${section.id}`} aria-selected={active === section.id} aria-controls={`journal-panel-${section.id}`} tabIndex={active === section.id ? 0 : -1} onClick={() => open(section.id)} onKeyDown={event => keyDown(event, index)}><span className="journal-section-icon"><SectionIcon icon={section.icon} /></span><span><strong>{section.title}</strong></span>{section.id === "pages" && <span className="journal-tab-count">{journal.pages.length}</span>}</button>)}</div><a className="journal-preview-launch" href={journal.preview_path} target="_blank" rel="noopener noreferrer" aria-label="Preview journal website (opens in a new tab)"><span className="journal-section-icon"><SectionIcon icon="preview" /></span><span><strong>Preview journal</strong></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M14 3h7v7M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5" /></svg></a></div>
-    {sections.map(section => <div key={section.id} role="tabpanel" id={`journal-panel-${section.id}`} aria-labelledby={`journal-tab-${section.id}`} hidden={active !== section.id} tabIndex={0} className="journal-section-panel">{visited.has(section.id) && <>{(section.id === "info" || section.id === "publishing" || section.id === "editors") && <JournalInfoPanel journal={journal} onChanged={onChanged} section={section.id} info={info} onInfoChange={setInfo} busy={infoSaving} onBusyChange={setInfoSaving} />}{section.id === "template" && <JournalTemplatePanel journal={journal} onChanged={onChanged} />}{section.id === "pages" && <JournalPagesPanel journal={journal} onChanged={onChanged} />}{section.id === "deployment" && <JournalDeployments journalId={journal.id} journal={journal} />}</>}</div>)}
+    <div className="workflow-with-sidebar"><div className="workflow-main">{sections.map(section => <div key={section.id} role="tabpanel" id={`journal-panel-${section.id}`} aria-labelledby={`journal-tab-${section.id}`} hidden={active !== section.id} tabIndex={0} className="journal-section-panel">{visited.has(section.id) && <>{(section.id === "info" || section.id === "publishing" || section.id === "editors") && <JournalInfoPanel journal={journal} onChanged={onChanged} section={section.id} info={info} onInfoChange={setInfo} busy={infoSaving} onBusyChange={setInfoSaving} />}{section.id === "template" && <JournalTemplatePanel journal={journal} onChanged={onChanged} />}{section.id === "pages" && <JournalPagesPanel journal={journal} onChanged={onChanged} />}{section.id === "deployment" && <JournalDeployments journalId={journal.id} journal={journal} />}</>}</div>)}</div><WorkflowChecklist title="Journal publication checklist" steps={steps}/></div>
   </div>;
 }

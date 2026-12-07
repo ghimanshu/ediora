@@ -53,15 +53,18 @@ def delete_template(template_id: int, admin: Editor = Depends(current_admin), db
 
 @router.get("/templates", response_model=list[TemplateOutput])
 def available_templates(editor: Editor = Depends(current_editor), db: DBSession = Depends(get_db)):
+    if editor.role == "reviewer": raise HTTPException(403, "Editor account required")
     return db.scalars(select(WebsiteTemplate).order_by(WebsiteTemplate.id)).all()
 
 @router.get("/website/template", response_model=TemplateOutput | None)
 def selected_template(editor: Editor = Depends(current_editor), db: DBSession = Depends(get_db)):
+    if editor.role == "reviewer": raise HTTPException(403, "Editor account required")
     selection = db.get(WebsiteTemplateSelection, editor.id)
     return db.get(WebsiteTemplate, selection.template_id) if selection else None
 
 @router.post("/website/template", response_model=TemplateOutput)
 def choose_template(data: TemplateChoice, editor: Editor = Depends(current_editor), db: DBSession = Depends(get_db)):
+    if editor.role == "reviewer": raise HTTPException(403, "Editor account required")
     # Lock the account to serialize simultaneous first-time selections.
     db.scalar(select(Editor).where(Editor.id == editor.id).with_for_update())
     template = db.scalar(select(WebsiteTemplate).where(WebsiteTemplate.id == data.template_id).with_for_update())

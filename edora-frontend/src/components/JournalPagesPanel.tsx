@@ -1,12 +1,13 @@
 "use client";
 import { FormEvent, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { api } from "@/lib/api";
+import { api as request } from "@/lib/api";
 import type { Journal, JournalPage, PageChoice } from "@/lib/journals";
 import type { NewJournalPage } from "@/components/JournalNewPageForm";
 const RichTextEditor = dynamic(() => import("@/components/RichTextEditor"), { ssr: false, loading: () => <p role="status">Loading editor…</p> });
 const JournalNewPageForm = dynamic(() => import("@/components/JournalNewPageForm"), { ssr: false, loading: () => <p role="status">Loading page form…</p> });
-export default function JournalPagesPanel({ journal, onChanged }: { journal: Journal; onChanged: (journal: Journal) => void }) {
+export default function JournalPagesPanel({ journal, onChanged, scope="editor" }: { journal: Journal; onChanged: (journal: Journal) => void; scope?: "editor"|"admin" }) {
+  const api:typeof request=(path,body,method)=>request(scope==="admin"?(path==="editor/pages"?"admin/pages":path.replace("editor/journal/",`admin/editor-journals/${journal.id}/`)):path,body,method);
   const [library, setLibrary] = useState<PageChoice[]>([]);
   const [libraryLoading, setLibraryLoading] = useState(true);
   const [libraryError, setLibraryError] = useState("");
@@ -17,7 +18,7 @@ export default function JournalPagesPanel({ journal, onChanged }: { journal: Jou
       .catch((e: Error) => { if (mounted) setLibraryError(e.message); })
       .finally(() => { if (mounted) setLibraryLoading(false); });
     return () => { mounted = false; };
-  }, [journal.id]);
+  }, [journal.id,scope]);
   const availablePages = library.filter(page => !journal.pages.some(copy => copy.slug === page.slug));
   const readOnlySlugs = ["current", "archives", "archive", "submission", "submissions", "editorial-team", "editorialteam", "editor-board", "editorial-board"];
   const systemPages = [{ title: "Current", slug: "current" }, { title: "Archives", slug: "archives" }, { title: "Submission", slug: "submission" }].filter(page => !journal.pages.some(item => item.slug === page.slug || (page.slug === "submission" && item.slug === "submissions")));

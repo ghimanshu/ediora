@@ -418,7 +418,7 @@ def deliver_email():
         email.attempts+=1;email.next_attempt_at=now()+timedelta(minutes=5)
         identifier=email.id;recipient=email.recipient;subject=email.subject;body=email.body;template_name=email.template_name;template_context=email.template_context;db.commit()
     try:
-        subject,body=render_email(template_name or "legacy_doi",template_context if template_name else {"subject":subject,"body":body})
+        subject,body=render_email(template_name or "legacy_doi",template_context if template_name else {"subject":subject,"body":body},journal_id=template_context.get("journal_id"))
         routes.send_email(recipient,subject,body)
     except Exception: return True
     with SessionLocal() as db:

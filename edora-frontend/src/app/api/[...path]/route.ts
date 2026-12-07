@@ -6,22 +6,33 @@ const backend = process.env.BACKEND_URL ?? "http://localhost:8000";
 const origin = process.env.APP_ORIGIN ?? "http://localhost:3000";
 const cookieName = SESSION_COOKIE;
 const allowed: Record<string, string> = {
-  "auth/register": "POST", "auth/login": "POST", "auth/logout": "POST",
+  "auth/register": "POST", "auth/register-reviewer": "POST", "auth/login": "POST", "auth/logout": "POST",
   "auth/verify-email": "POST", "auth/resend-verification": "POST",
   "auth/me": "GET", "contact": "POST", "templates": "GET",
 };
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const path = (await context.params).path.join("/");
   const versionFile = /^admin\/deployments\/[1-9]\d*\/site\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/.test(path);
-  const methods = path === "editor/article-submission-context" ? ["GET"]
+  const methods = /^(?:editor|admin)\/email-templates$/.test(path) ? ["GET"]
+    : /^(?:editor|admin)\/email-templates\/[a-z][a-z0-9_]*$/.test(path) ? ["PATCH"]
+    : (path === "editor/reviewers" || path === "admin/reviewers" || path === "reviewer/articles") ? ["GET"]
+    : /^(?:editor|admin)\/articles\/[1-9]\d*\/reviewers$/.test(path) ? ["GET", "POST"]
+    : /^(?:editor|admin)\/articles\/[1-9]\d*\/reviewers\/[1-9]\d*\/(?:reassign|email-review)$/.test(path) ? ["POST"]
+    : /^reviewer\/articles\/[1-9]\d*\/document$/.test(path) ? ["GET"]
+    : /^reviewer\/articles\/[1-9]\d*\/review$/.test(path) ? ["POST"]
+    : path === "editor/article-submission-context" ? ["GET"]
     : path === "editor/articles/submit" ? ["POST"]
-    : /^editor\/articles\/[1-9]\d*\/(?:workflow|word|acceptance-letter)$/.test(path) ? ["GET"]
-    : /^editor\/articles\/[1-9]\d*\/manuscript$/.test(path) ? ["PATCH"]
-    : /^editor\/articles\/[1-9]\d*\/(?:accept|reject|payment-reference|payment-review|emails\/retry)$/.test(path) ? ["POST"]
+    : /^(?:editor|admin)\/articles\/[1-9]\d*\/(?:workflow|word|acceptance-letter)$/.test(path) ? ["GET"]
+    : /^(?:editor|admin)\/articles\/[1-9]\d*\/manuscript$/.test(path) ? ["PATCH"]
+    : /^editor\/articles\/[1-9]\d*\/payment-reference$/.test(path) ? ["POST"]
+    : /^(?:editor|admin)\/articles\/[1-9]\d*\/(?:accept|reject|payment-review|emails\/retry)$/.test(path) ? ["POST"]
     : /^(?:editor|admin)\/publication-journals$/.test(path) ? ["GET"]
     : /^(?:editor|admin)\/(?:issues|volumes|articles|announcements)(?:\/[1-9]\d*)?$/.test(path) ? (/\/[1-9]\d*$/.test(path) ? ["GET","PATCH","DELETE"] : ["GET","POST"])
     : /^(?:editor|admin)\/(?:volumes|issues)\/[1-9]\d*\/status$/.test(path) ? ["PATCH"]
-    : /^admin\/editor-journals\/[1-9]\d*\/status$/.test(path) ? ["PATCH"]
+    : /^admin\/editor-journals\/[1-9]\d*\/(?:status|info|template|logo|pages\/order|pages\/[1-9]\d*\/status)$/.test(path) ? ["PATCH"]
+    : /^admin\/editor-journals\/[1-9]\d*\/pages$/.test(path) ? ["POST"]
+    : /^admin\/editor-journals\/[1-9]\d*\/pages\/library\/[1-9]\d*$/.test(path) ? ["POST"]
+    : /^admin\/editor-journals\/[1-9]\d*\/pages\/[1-9]\d*$/.test(path) ? ["PATCH", "DELETE"]
     : /^admin\/articles\/[1-9]\d*\/status$/.test(path) ? ["PATCH"]
     : /^admin\/articles\/[1-9]\d*\/pdf$/.test(path) ? ["GET"]
     : /^editor\/articles\/[1-9]\d*\/status$/.test(path) ? ["PATCH"]
@@ -29,7 +40,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     : /^admin\/doi-requests\/[1-9]\d*\/activities$/.test(path) ? ["GET"]
     : /^admin\/doi-requests\/[1-9]\d*\/pdf$/.test(path) ? ["GET"]
     : /^editor\/articles\/[1-9]\d*\/new-version$/.test(path) ? ["POST"]
-    : /^editor\/articles\/[1-9]\d*\/doi-request$/.test(path) ? ["GET", "POST"]
+    : /^(?:editor|admin)\/articles\/[1-9]\d*\/doi-request$/.test(path) ? ["GET", "POST"]
     : path === "admin/doi-articles" || path === "admin/doi-requests" ? ["GET"]
     : /^admin\/doi-articles\/[1-9]\d*\/request$/.test(path) ? ["POST"]
     : /^admin\/doi-requests\/[1-9]\d*\/(?:initiate|prepare|publish|check|retry|reconcile|correct)$/.test(path) ? ["POST"]
@@ -77,7 +88,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       const gatewayKey = process.env.INTERNAL_API_KEY;
       if (!gatewayKey) return NextResponse.json({ detail: "Internal API gateway is not configured" }, { status: 503 });
       headers["X-Internal-API-Key"] = gatewayKey;
-      const privateWrite = path.startsWith("notifications/") || path.startsWith("editor/") || path.startsWith("admin/") || path === "website/template" || path === "auth/logout";
+      const privateWrite = path.startsWith("reviewer/") || path.startsWith("notifications/") || path.startsWith("editor/") || path.startsWith("admin/") || path === "website/template" || path === "auth/logout";
       if (privateWrite) {
         if (!session) return NextResponse.json({ detail: "Sign in required" }, { status: 401 });
         const identity = await fetch(`${backend}/api/v1/auth/me`, { headers: { Authorization: `Bearer ${session}` }, cache: "no-store", signal: AbortSignal.timeout(20000) });
@@ -90,12 +101,17 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       }
     }
     const body = request.method === "GET" ? undefined : await request.text();
-    const maxBodyBytes = (path === "editor/articles/submit" || /^editor\/articles\/[1-9]\d*\/manuscript$/.test(path)) ? 15000000 : path === "editor/journal/logo" ? 2800100 : /^(?:editor|admin)\/articles(?:\/[1-9]\d*)?$/.test(path) ? 15000000 : path === "editor/journal" && request.method === "POST" ? 6500000 : /^(?:admin\/pages(?:\/[1-9]\d*)?|editor\/journal\/pages(?:\/[1-9]\d*)?)$/.test(path) ? 650000 : 20000;
+    const maxBodyBytes = (path === "editor/articles/submit" || /^(?:editor|admin)\/articles\/[1-9]\d*\/manuscript$/.test(path)) ? 15000000 : (path === "editor/journal/logo" || /^admin\/editor-journals\/[1-9]\d*\/logo$/.test(path)) ? 2800100 : /^(?:editor|admin)\/articles(?:\/[1-9]\d*)?$/.test(path) ? 15000000 : path === "editor/journal" && request.method === "POST" ? 6500000 : /^(?:admin\/pages(?:\/[1-9]\d*)?|editor\/journal\/pages(?:\/[1-9]\d*)?|admin\/editor-journals\/[1-9]\d*\/pages(?:\/[1-9]\d*)?)$/.test(path) ? 650000 : 20000;
     if (body && Buffer.byteLength(body, "utf8") > maxBodyBytes) return NextResponse.json({ detail: "Request too large" }, { status: 413 });
     const upstream = await fetch(`${backend}/api/v1/${path}${request.nextUrl.search}`, {
       method: request.method, headers, body, cache: "no-store", signal: AbortSignal.timeout(20000),
     });
-    if (/^editor\/articles\/[1-9]\d*\/(?:word|acceptance-letter)$/.test(path) && upstream.ok) {
+    if (/^reviewer\/articles\/[1-9]\d*\/document$/.test(path) && upstream.ok) {
+      const kind=upstream.headers.get("content-type") ?? "";
+      if (!["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"].some(type=>kind.startsWith(type))) return NextResponse.json({detail:"Invalid document response"},{status:502});
+      return new NextResponse(upstream.body,{status:upstream.status,headers:{"Content-Type":kind,"Content-Disposition":upstream.headers.get("content-disposition")??"attachment","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+    }
+    if (/^(?:editor|admin)\/articles\/[1-9]\d*\/(?:word|acceptance-letter)$/.test(path) && upstream.ok) {
       const kind=path.endsWith("/word")?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":"application/pdf";
       if (!upstream.headers.get("content-type")?.startsWith(kind)) return NextResponse.json({detail:"Invalid document response"},{status:502});
       return new NextResponse(upstream.body,{status:upstream.status,headers:{"Content-Type":kind,"Content-Disposition":upstream.headers.get("content-disposition")??"attachment","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});

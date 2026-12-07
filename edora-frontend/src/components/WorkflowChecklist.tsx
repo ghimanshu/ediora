@@ -1,0 +1,5 @@
+export type WorkflowStep={label:string;detail?:string;done:boolean;onOpen?:()=>void};
+export default function WorkflowChecklist({title,steps,nextIndex}:{title:string;steps:WorkflowStep[];nextIndex?:number}){
+ const current=nextIndex??steps.findIndex(step=>!step.done);const pending=steps.filter(step=>!step.done).length;
+ return <aside className="workflow-checklist" aria-label={title}><div className="workflow-checklist-heading"><h2>{title}</h2><p>{pending?`${pending} ${pending===1?"item":"items"} pending`:"All steps complete"}</p></div><ol>{steps.map((step,index)=>{const state=step.done?"complete":index===current?"next":"pending";return <li key={step.label} data-state={state}><span className="workflow-checklist-icon" aria-hidden="true">{step.done?"✓":index+1}</span><div><strong>{step.label}</strong><small>{state==="next"?"Next action":state==="complete"?"Complete":"Pending"}</small>{step.detail&&<p>{step.detail}</p>}{step.onOpen&&!step.done&&<button type="button" onClick={step.onOpen}>Open</button>}</div></li>;})}</ol></aside>;
+}
