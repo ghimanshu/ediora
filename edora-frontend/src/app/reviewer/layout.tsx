@@ -1,0 +1,5 @@
+import {redirect} from "next/navigation";
+import {currentUser} from "@/lib/session";
+import ReviewerNavigation from "@/components/ReviewerNavigation";
+export const dynamic="force-dynamic";
+export default async function Layout({children}:{children:React.ReactNode}){const user=await currentUser();if(!user)redirect("/login");if(user.role!=="reviewer")redirect(user.role==="super_admin"?"/admin":"/dashboard");return <div className="admin-shell reviewer-shell"><aside className="admin-sidebar"><div className="admin-workspace"><span className="admin-workspace-mark">J</span><div><strong>JournalSetu workspace</strong><span>Reviewer portal</span></div></div><p className="admin-nav-label">Your workspace</p><ReviewerNavigation/><div className="admin-sidebar-account"><span className="admin-avatar">R</span><div><strong>{user.first_name} {user.last_name}</strong><span>{user.email}</span></div></div></aside><div className="admin-content"><div className="admin-topbar"><span>Workspace / Reviewer dashboard</span><span className="admin-access-badge">Reviewer account</span></div><div className="admin-content-body">{children}</div></div></div>;}

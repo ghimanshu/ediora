@@ -3,7 +3,7 @@ import logging,time
 from datetime import timedelta
 from sqlalchemy import select,or_
 from app.database import SessionLocal
-from app.models import ArticleWorkflowEmail,JournalArticle,now
+from app.models import ArticleWorkflowEmail,JournalArticle,ReviewerAssignment,now
 from app.email_templates import render_email
 from app.emails import send_email
 from app.config import settings
@@ -19,6 +19,10 @@ def process_one():
         row=db.get(ArticleWorkflowEmail,identifier)
         try:
             context=dict(row.context)
+            if row.template=="reviewer_assignment":
+                assignment=db.scalar(select(ReviewerAssignment).where(ReviewerAssignment.id==context.get("assignment_id"),ReviewerAssignment.article_id==row.article_id).with_for_update())
+                if not assignment or assignment.revoked_at or assignment.submitted_at:
+                    row.status="Cancelled";row.lease_until=None;db.commit();return True
             ciphertext=context.pop("bank_ciphertext",None);editor_id=context.pop("bank_editor_id",None)
             context["bank_details"]="No bank transfer is required for a waived publication charge."
             if ciphertext:
@@ -27,13 +31,19 @@ def process_one():
                 bank=account_output(SimpleNamespace(bank_ciphertext=ciphertext,apc_amount="0.00",apc_currency="INR"),editor_id)["bank_details"]
                 labels=[("account_holder","Account holder"),("bank_name","Bank"),("account_number","Account number"),("branch","Branch"),("routing_code","IFSC / routing / sort code"),("swift_code","SWIFT / BIC"),("iban","IBAN"),("country","Country")]
                 context["bank_details"]="\n".join(label+": "+bank[key] for key,label in labels if bank.get(key))
-            subject,body=render_email(row.template,context)
+            article=db.get(JournalArticle,row.article_id)
+            if not article: raise ValueError("Article unavailable")
+            subject,body=render_email(row.template,context,journal_id=article.journal_id)
             body.reply_to=row.context.get("editor_email","")
             attachments=[]
             if row.template=="article_accepted":
                 article=db.get(JournalArticle,row.article_id)
                 if not article or not article.acceptance_letter:raise ValueError("Acceptance letter unavailable")
                 attachments=[(f"acceptance-{article.id}.pdf",article.acceptance_letter,"application","pdf")]
+            if row.template=="reviewer_assignment":
+                if article.word_content: attachments=[(f"manuscript-{article.id}.docx",article.word_content,"application","vnd.openxmlformats-officedocument.wordprocessingml.document")]
+                elif article.pdf_content: attachments=[(f"manuscript-{article.id}.pdf",article.pdf_content,"application","pdf")]
+                else: raise ValueError("Manuscript unavailable")
             send_email(row.recipient,subject,body,attachments=attachments)
             row.status="Sent";row.last_error=""
         except Exception as error:

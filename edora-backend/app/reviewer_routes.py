@@ -1,3 +1,4 @@
+from datetime import date, datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, EmailStr, Field, field_validator
@@ -5,11 +6,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import Editor, EditorJournal, JournalArticle, ReviewerProfile, ReviewerAssignment, now
+from app.models import Editor, EditorJournal, JournalArticle, ReviewerProfile, ReviewerAssignment, ArticleWorkflowEmail, now
 from app.routes import current_editor, verification_email, GENERIC
 from app.journal_routes import editor_account
 from app.security import password_hasher
 from app.notifications import notify
+from app.config import settings
 
 router = APIRouter(prefix="/api/v1")
 
@@ -54,7 +56,9 @@ def reviewer_account(user: Editor = Depends(current_editor)):
     return user
 
 def owned_article(db, editor, article_id):
-    article = db.scalar(select(JournalArticle).join(EditorJournal, EditorJournal.id == JournalArticle.journal_id).where(JournalArticle.id == article_id, EditorJournal.editor_id == editor.id))
+    query=select(JournalArticle).join(EditorJournal, EditorJournal.id == JournalArticle.journal_id).where(JournalArticle.id == article_id)
+    if editor.role != "super_admin": query=query.where(EditorJournal.editor_id == editor.id)
+    article=db.scalar(query)
     if not article: raise HTTPException(404, "Article not found")
     return article
 
@@ -65,33 +69,64 @@ def reviewers(editor: Editor = Depends(editor_account), db: Session = Depends(ge
 
 class AssignmentInput(BaseModel):
     reviewer_id: int = Field(gt=0)
+    due_date: date
+
+    @field_validator("due_date")
+    @classmethod
+    def validate_due_date(cls, value):
+        if value < datetime.now(timezone.utc).date(): raise ValueError("Choose today or a future date")
+        return value
 
 @router.get("/editor/articles/{article_id}/reviewers")
 def article_reviewers(article_id: int, editor: Editor = Depends(editor_account), db: Session = Depends(get_db)):
     owned_article(db, editor, article_id)
     rows=db.execute(select(ReviewerAssignment,Editor).join(Editor,Editor.id==ReviewerAssignment.reviewer_id).where(ReviewerAssignment.article_id==article_id)).all()
-    return [{"id":a.id,"name":u.first_name,"comments":a.comments,"submitted_at":a.submitted_at} for a,u in rows]
+    return [{"id":a.id,"reviewer_id":u.id,"name":u.first_name,"comments":a.comments,"submitted_at":a.submitted_at,"due_date":a.due_date,"revoked_at":a.revoked_at,"review_source":a.review_source} for a,u in rows]
+
+def create_assignment(db, article, reviewer, editor, due_date):
+    if article.status != "Submitted": raise HTTPException(409,"Only submitted articles can be assigned for review")
+    if not article.word_content and not article.pdf_content: raise HTTPException(422,"Upload a manuscript before assigning a reviewer")
+    row=ReviewerAssignment(article_id=article.id,reviewer_id=reviewer.id,due_date=due_date)
+    db.add(row); db.flush()
+    journal=db.get(EditorJournal,article.journal_id)
+    notify(db,reviewer,"Article assigned for review",f"Review {article.title} by {due_date.isoformat()}.","/reviewer")
+    context={"reviewer_name":reviewer.first_name,"article_title":article.title,"journal_name":journal.name,"journal_description":(journal.journal_info or {}).get("description", ""),"due_date":due_date.isoformat(),"review_url":settings.frontend_url.rstrip("/")+"/reviewer","editor_email":db.get(Editor,journal.editor_id).email,"assignment_id":row.id}
+    db.add(ArticleWorkflowEmail(article_id=article.id,event_key=f"reviewer-assignment-{row.id}",recipient=reviewer.email,template="reviewer_assignment",context=context))
+    return row
 
 @router.post("/editor/articles/{article_id}/reviewers", status_code=201)
 def assign(article_id: int, data: AssignmentInput, editor: Editor = Depends(editor_account), db: Session = Depends(get_db)):
     article=owned_article(db,editor,article_id)
     reviewer=db.scalar(select(Editor).where(Editor.id==data.reviewer_id,Editor.role=="reviewer",Editor.is_verified.is_(True),Editor.is_active.is_(True)))
     if not reviewer: raise HTTPException(404,"Reviewer not found")
-    row=ReviewerAssignment(article_id=article.id,reviewer_id=reviewer.id)
-    db.add(row)
     try:
-        db.flush(); notify(db,reviewer,"Article assigned for review",f"You have been assigned to review {article.title}.","/reviewer"); db.commit()
+        row=create_assignment(db,article,reviewer,editor,data.due_date);db.commit()
     except IntegrityError:
-        db.rollback(); raise HTTPException(409,"Reviewer is already assigned")
-    return {"id":row.id}
+        db.rollback();raise HTTPException(409,"Reviewer has already been assigned to this article")
+    return {"id":row.id,"message":"Reviewer assigned; email queued."}
+
+@router.post("/editor/articles/{article_id}/reviewers/{assignment_id}/reassign", status_code=201)
+def reassign(article_id:int,assignment_id:int,data:AssignmentInput,editor:Editor=Depends(editor_account),db:Session=Depends(get_db)):
+    article=owned_article(db,editor,article_id)
+    old=db.scalar(select(ReviewerAssignment).where(ReviewerAssignment.id==assignment_id,ReviewerAssignment.article_id==article.id).with_for_update())
+    if not old: raise HTTPException(404,"Assignment not found")
+    if old.submitted_at or old.revoked_at: raise HTTPException(409,"Only an active, unreviewed assignment can be reassigned")
+    if old.due_date and old.due_date >= datetime.now(timezone.utc).date(): raise HTTPException(409,"Reassignment is available after the review deadline")
+    reviewer=db.scalar(select(Editor).where(Editor.id==data.reviewer_id,Editor.role=="reviewer",Editor.is_verified.is_(True),Editor.is_active.is_(True)))
+    if not reviewer: raise HTTPException(404,"Reviewer not found")
+    try:
+        old.revoked_at=now();row=create_assignment(db,article,reviewer,editor,data.due_date);db.commit()
+    except IntegrityError:
+        db.rollback();raise HTTPException(409,"Reviewer has already been assigned to this article")
+    return {"id":row.id,"message":"Assignment reassigned; email queued."}
 
 @router.get("/reviewer/articles")
 def my_articles(user: Editor = Depends(reviewer_account), db: Session = Depends(get_db)):
-    rows=db.execute(select(ReviewerAssignment,JournalArticle).join(JournalArticle,JournalArticle.id==ReviewerAssignment.article_id).where(ReviewerAssignment.reviewer_id==user.id).order_by(ReviewerAssignment.created_at.desc())).all()
-    return [{"id":a.id,"title":article.title,"submitted_at":a.submitted_at,"comments":a.comments,"has_word":bool(article.word_content),"has_pdf":bool(article.pdf_content)} for a,article in rows]
+    rows=db.execute(select(ReviewerAssignment,JournalArticle).join(JournalArticle,JournalArticle.id==ReviewerAssignment.article_id).where(ReviewerAssignment.reviewer_id==user.id,ReviewerAssignment.revoked_at.is_(None)).order_by(ReviewerAssignment.created_at.desc())).all()
+    return [{"id":a.id,"title":article.title,"submitted_at":a.submitted_at,"comments":a.comments,"due_date":a.due_date,"has_word":bool(article.word_content),"has_pdf":bool(article.pdf_content)} for a,article in rows]
 
 def my_assignment(db,user,assignment_id,lock=False):
-    query=select(ReviewerAssignment,JournalArticle).join(JournalArticle,JournalArticle.id==ReviewerAssignment.article_id).where(ReviewerAssignment.id==assignment_id,ReviewerAssignment.reviewer_id==user.id)
+    query=select(ReviewerAssignment,JournalArticle).join(JournalArticle,JournalArticle.id==ReviewerAssignment.article_id).where(ReviewerAssignment.id==assignment_id,ReviewerAssignment.reviewer_id==user.id,ReviewerAssignment.revoked_at.is_(None))
     result=db.execute(query.with_for_update() if lock else query).first()
     if not result: raise HTTPException(404,"Assignment not found")
     return result
@@ -115,7 +150,16 @@ class ReviewInput(BaseModel):
 def submit_review(assignment_id:int,data:ReviewInput,user:Editor=Depends(reviewer_account),db:Session=Depends(get_db)):
     assignment,article=my_assignment(db,user,assignment_id,lock=True)
     if assignment.submitted_at: raise HTTPException(409,"Review already submitted")
-    assignment.comments=data.comments; assignment.submitted_at=now()
+    assignment.comments=data.comments; assignment.submitted_at=now(); assignment.review_source="portal"
     journal=db.get(EditorJournal,article.journal_id); owner=db.get(Editor,journal.editor_id)
     if owner: notify(db,owner,"Review submitted",f"A review was submitted for {article.title}.",f"/dashboard/articles/{article.id}/edit")
     db.commit(); return {"message":"Review submitted"}
+
+@router.post("/editor/articles/{article_id}/reviewers/{assignment_id}/email-review")
+def record_email_review(article_id:int,assignment_id:int,data:ReviewInput,editor:Editor=Depends(editor_account),db:Session=Depends(get_db)):
+    article=owned_article(db,editor,article_id)
+    assignment=db.scalar(select(ReviewerAssignment).where(ReviewerAssignment.id==assignment_id,ReviewerAssignment.article_id==article.id).with_for_update())
+    if not assignment: raise HTTPException(404,"Assignment not found")
+    if assignment.revoked_at or assignment.submitted_at: raise HTTPException(409,"This assignment cannot accept another review")
+    assignment.comments=data.comments;assignment.submitted_at=now();assignment.review_source="email"
+    db.commit();return {"message":"Email review recorded"}

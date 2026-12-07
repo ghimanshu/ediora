@@ -121,6 +121,9 @@ def create_journal(data: JournalCreate, editor: Editor = Depends(editor_account)
     try:
         db.add(journal)
         db.flush()
+        from app.models import EmailTemplate, JournalEmailTemplate
+        for email_template in db.scalars(select(EmailTemplate)):
+            db.add(JournalEmailTemplate(journal_id=journal.id, name=email_template.name, subject=email_template.subject, text=email_template.text, html=email_template.html))
         source_map = {page.id: page for page in sources}
         for position, page_id in enumerate(data.page_ids):
             page = source_map[page_id]

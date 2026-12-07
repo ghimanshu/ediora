@@ -55,11 +55,19 @@ class ContactInput(EmailInput):
     name: str = Field(min_length=1, max_length=100)
     message: str = Field(min_length=10, max_length=5000)
 
-class AdminUserUpdate(Register):
-    # All editable profile fields are required; passwords and roles cannot be changed here.
-    password: None = None
+class AdminUserUpdate(EmailInput):
+    first_name: str = Field(min_length=1, max_length=80)
+    last_name: str = Field(default="", max_length=80)
+    phone: str = Field(default="", pattern=r"^(?:\+?[0-9 ()-]{7,25})?$")
+    gender: Literal["Male", "Female", "Other", "Prefer not to say"]
     is_active: bool
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    @field_validator("first_name")
+    @classmethod
+    def nonblank_name(cls, value):
+        if not value.strip(): raise ValueError("Name cannot be blank")
+        return value.strip()
 
 class UserList(BaseModel):
     items: list[EditorOutput]

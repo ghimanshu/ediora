@@ -70,3 +70,9 @@ app.include_router(article_workflow_router)
 
 from app.reviewer_routes import router as reviewer_router
 app.include_router(reviewer_router)
+
+from app.email_template_routes import router as email_template_router
+app.include_router(email_template_router)
+
+from app.admin_article_workflow import router as admin_article_workflow_router
+app.include_router(admin_article_workflow_router)
