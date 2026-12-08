@@ -41,9 +41,9 @@ def process_one():
                 if not article or not article.acceptance_letter:raise ValueError("Acceptance letter unavailable")
                 attachments=[(f"acceptance-{article.id}.pdf",article.acceptance_letter,"application","pdf")]
             if row.template=="reviewer_assignment":
-                if article.word_content: attachments=[(f"manuscript-{article.id}.docx",article.word_content,"application","vnd.openxmlformats-officedocument.wordprocessingml.document")]
-                elif article.pdf_content: attachments=[(f"manuscript-{article.id}.pdf",article.pdf_content,"application","pdf")]
-                else: raise ValueError("Manuscript unavailable")
+                if article.reviewer_manuscript and article.reviewer_manuscript_type=="docx": attachments=[("review-manuscript.docx",article.reviewer_manuscript,"application","vnd.openxmlformats-officedocument.wordprocessingml.document")]
+                elif article.reviewer_manuscript and article.reviewer_manuscript_type=="pdf": attachments=[("review-manuscript.pdf",article.reviewer_manuscript,"application","pdf")]
+                else: raise ValueError("Anonymized manuscript unavailable")
             send_email(row.recipient,subject,body,attachments=attachments)
             row.status="Sent";row.last_error=""
         except Exception as error:

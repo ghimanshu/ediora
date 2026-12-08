@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import Editor, EditorJournal, JournalArticle, ReviewerProfile, ReviewerAssignment, ArticleWorkflowEmail, now
+from app.models import Editor, EditorJournal, JournalArticle, ReviewerProfile, ReviewerAssignment, JournalAccount, JournalDeployment, ArticleWorkflowEmail, now
 from app.routes import current_editor, verification_email, GENERIC
 from app.journal_routes import editor_account
 from app.security import password_hasher
@@ -39,17 +39,7 @@ class ReviewerRegistration(BaseModel):
 
 @router.post("/auth/register-reviewer", status_code=202)
 def register_reviewer(data: ReviewerRegistration, db: Session = Depends(get_db)):
-    email = str(data.email).lower()
-    if db.scalar(select(Editor.id).where(Editor.email == email)): return GENERIC
-    user = Editor(first_name=data.name, last_name="", email=email, phone=data.phone, gender="Prefer not to say", role="reviewer", password_hash=password_hasher.hash(data.password))
-    db.add(user)
-    try:
-        db.flush(); db.add(ReviewerProfile(reviewer_id=user.id, expertise=data.expertise)); db.commit()
-    except IntegrityError:
-        db.rollback(); return GENERIC
-    user = db.scalar(select(Editor).where(Editor.id == user.id).with_for_update())
-    verification_email(db, user)
-    return GENERIC
+    raise HTTPException(410, "Register as a reviewer through a published journal")
 
 def reviewer_account(user: Editor = Depends(current_editor)):
     if user.role != "reviewer": raise HTTPException(403, "Reviewer account required")
@@ -63,9 +53,10 @@ def owned_article(db, editor, article_id):
     return article
 
 @router.get("/editor/reviewers")
-def reviewers(editor: Editor = Depends(editor_account), db: Session = Depends(get_db)):
+def reviewers(article_id: int | None = None, editor: Editor = Depends(editor_account), db: Session = Depends(get_db)):
     rows = db.execute(select(Editor, ReviewerProfile).join(ReviewerProfile, ReviewerProfile.reviewer_id == Editor.id).where(Editor.role == "reviewer", Editor.is_active.is_(True), Editor.is_verified.is_(True)).order_by(Editor.first_name)).all()
-    return [{"id": u.id, "name": u.first_name, "expertise": p.expertise} for u,p in rows]
+    article = owned_article(db, editor, article_id) if article_id else None
+    return [{"id": u.id, "name": u.first_name, "expertise": p.expertise} for u,p in rows if not db.get(JournalAccount,u.id) or (article and db.get(JournalAccount,u.id).journal_id == article.journal_id)]
 
 class AssignmentInput(BaseModel):
     reviewer_id: int = Field(gt=0)
@@ -84,13 +75,17 @@ def article_reviewers(article_id: int, editor: Editor = Depends(editor_account),
     return [{"id":a.id,"reviewer_id":u.id,"name":u.first_name,"comments":a.comments,"submitted_at":a.submitted_at,"due_date":a.due_date,"revoked_at":a.revoked_at,"review_source":a.review_source} for a,u in rows]
 
 def create_assignment(db, article, reviewer, editor, due_date):
+    membership=db.get(JournalAccount,reviewer.id)
+    if membership and membership.journal_id != article.journal_id: raise HTTPException(403,"Reviewer belongs to another journal")
     if article.status != "Submitted": raise HTTPException(409,"Only submitted articles can be assigned for review")
-    if not article.word_content and not article.pdf_content: raise HTTPException(422,"Upload a manuscript before assigning a reviewer")
+    if not article.reviewer_manuscript or article.reviewer_manuscript_type not in {"docx","pdf"}: raise HTTPException(422,"Upload an anonymized manuscript before assigning a reviewer")
     row=ReviewerAssignment(article_id=article.id,reviewer_id=reviewer.id,due_date=due_date)
     db.add(row); db.flush()
     journal=db.get(EditorJournal,article.journal_id)
     notify(db,reviewer,"Article assigned for review",f"Review {article.title} by {due_date.isoformat()}.","/reviewer")
-    context={"reviewer_name":reviewer.first_name,"article_title":article.title,"journal_name":journal.name,"journal_description":(journal.journal_info or {}).get("description", ""),"due_date":due_date.isoformat(),"review_url":settings.frontend_url.rstrip("/")+"/reviewer","editor_email":db.get(Editor,journal.editor_id).email,"assignment_id":row.id}
+    deployment=db.scalar(select(JournalDeployment).where(JournalDeployment.journal_id==journal.id,JournalDeployment.status=="Deployed",JournalDeployment.live_url!="").order_by(JournalDeployment.deployed_at.desc()).limit(1))
+    review_url=deployment.live_url if deployment else settings.frontend_url.rstrip("/")+"/"+db.get(Editor,journal.editor_id).public_code+"/"+journal.slug
+    context={"reviewer_name":reviewer.first_name,"article_title":article.title,"journal_name":journal.name,"journal_description":(journal.journal_info or {}).get("description", ""),"due_date":due_date.isoformat(),"review_url":review_url,"editor_email":db.get(Editor,journal.editor_id).email,"assignment_id":row.id}
     db.add(ArticleWorkflowEmail(article_id=article.id,event_key=f"reviewer-assignment-{row.id}",recipient=reviewer.email,template="reviewer_assignment",context=context))
     return row
 
@@ -123,7 +118,7 @@ def reassign(article_id:int,assignment_id:int,data:AssignmentInput,editor:Editor
 @router.get("/reviewer/articles")
 def my_articles(user: Editor = Depends(reviewer_account), db: Session = Depends(get_db)):
     rows=db.execute(select(ReviewerAssignment,JournalArticle).join(JournalArticle,JournalArticle.id==ReviewerAssignment.article_id).where(ReviewerAssignment.reviewer_id==user.id,ReviewerAssignment.revoked_at.is_(None)).order_by(ReviewerAssignment.created_at.desc())).all()
-    return [{"id":a.id,"title":article.title,"submitted_at":a.submitted_at,"comments":a.comments,"due_date":a.due_date,"has_word":bool(article.word_content),"has_pdf":bool(article.pdf_content)} for a,article in rows]
+    return [{"id":a.id,"title":article.title,"submitted_at":a.submitted_at,"comments":a.comments,"due_date":a.due_date,"has_word":article.reviewer_manuscript_type=="docx","has_pdf":article.reviewer_manuscript_type=="pdf"} for a,article in rows]
 
 def my_assignment(db,user,assignment_id,lock=False):
     query=select(ReviewerAssignment,JournalArticle).join(JournalArticle,JournalArticle.id==ReviewerAssignment.article_id).where(ReviewerAssignment.id==assignment_id,ReviewerAssignment.reviewer_id==user.id,ReviewerAssignment.revoked_at.is_(None))
@@ -134,8 +129,8 @@ def my_assignment(db,user,assignment_id,lock=False):
 @router.get("/reviewer/articles/{assignment_id}/document")
 def document(assignment_id:int,user:Editor=Depends(reviewer_account),db:Session=Depends(get_db)):
     assignment,article=my_assignment(db,user,assignment_id)
-    if article.word_content: return Response(article.word_content,media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",headers={"Content-Disposition":"attachment; filename=manuscript.docx","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
-    if article.pdf_content: return Response(article.pdf_content,media_type="application/pdf",headers={"Content-Disposition":"attachment; filename=manuscript.pdf","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
+    if article.reviewer_manuscript and article.reviewer_manuscript_type=="docx": return Response(article.reviewer_manuscript,media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",headers={"Content-Disposition":"attachment; filename=review-manuscript.docx","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
+    if article.reviewer_manuscript and article.reviewer_manuscript_type=="pdf": return Response(article.reviewer_manuscript,media_type="application/pdf",headers={"Content-Disposition":"attachment; filename=review-manuscript.pdf","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
     raise HTTPException(404,"Document not found")
 
 class ReviewInput(BaseModel):

@@ -25,7 +25,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     : path === "editor/article-submission-context" ? ["GET"]
     : path === "editor/articles/submit" ? ["POST"]
     : /^(?:editor|admin)\/articles\/[1-9]\d*\/(?:workflow|word|acceptance-letter)$/.test(path) ? ["GET"]
-    : /^(?:editor|admin)\/articles\/[1-9]\d*\/manuscript$/.test(path) ? ["PATCH"]
+    : /^(?:editor|admin)\/articles\/[1-9]\d*\/(?:manuscript|reviewer-manuscript)$/.test(path) ? ["PATCH"]
     : /^editor\/articles\/[1-9]\d*\/payment-reference$/.test(path) ? ["POST"]
     : /^(?:editor|admin)\/articles\/[1-9]\d*\/(?:accept|reject|payment-review|emails\/retry)$/.test(path) ? ["POST"]
     : /^(?:editor|admin)\/publication-journals$/.test(path) ? ["GET"]
@@ -103,7 +103,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       }
     }
     const body = request.method === "GET" ? undefined : await request.text();
-    const maxBodyBytes = (path === "editor/articles/submit" || /^(?:editor|admin)\/articles\/[1-9]\d*\/manuscript$/.test(path)) ? 15000000 : (path === "editor/journal/logo" || /^admin\/editor-journals\/[1-9]\d*\/logo$/.test(path)) ? 2800100 : /^(?:editor|admin)\/articles(?:\/[1-9]\d*)?$/.test(path) ? 15000000 : path === "editor/journal" && request.method === "POST" ? 6500000 : /^(?:admin\/pages(?:\/[1-9]\d*)?|editor\/journal\/pages(?:\/[1-9]\d*)?|admin\/editor-journals\/[1-9]\d*\/pages(?:\/[1-9]\d*)?)$/.test(path) ? 650000 : 20000;
+    const maxBodyBytes = (path === "editor/articles/submit" || /^(?:editor|admin)\/articles\/[1-9]\d*\/(?:manuscript|reviewer-manuscript)$/.test(path)) ? 15000000 : (path === "editor/journal/logo" || /^admin\/editor-journals\/[1-9]\d*\/logo$/.test(path)) ? 2800100 : /^(?:editor|admin)\/articles(?:\/[1-9]\d*)?$/.test(path) ? 15000000 : path === "editor/journal" && request.method === "POST" ? 6500000 : /^(?:admin\/pages(?:\/[1-9]\d*)?|editor\/journal\/pages(?:\/[1-9]\d*)?|admin\/editor-journals\/[1-9]\d*\/pages(?:\/[1-9]\d*)?)$/.test(path) ? 650000 : 20000;
     if (body && Buffer.byteLength(body, "utf8") > maxBodyBytes) return NextResponse.json({ detail: "Request too large" }, { status: 413 });
     const upstream = await fetch(`${backend}/api/v1/${path}${request.nextUrl.search}`, {
       method: request.method, headers, body, cache: "no-store", signal: AbortSignal.timeout(20000),

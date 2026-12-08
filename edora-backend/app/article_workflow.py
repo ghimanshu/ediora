@@ -1,6 +1,7 @@
 """Journal-scoped Word submission, acceptance and manual payment verification."""
 import base64,binascii,hashlib
 from datetime import timedelta,timezone
+from typing import Literal
 from decimal import Decimal
 from html import escape
 from io import BytesIO
@@ -82,7 +83,7 @@ def queue_authors(db,article,journal,template,event_key,extra=None):
 
 def workflow_output(db,article):
     account=db.get(EditorAccountSettings,db.get(EditorJournal,article.journal_id).editor_id)
-    return {"journal_id":article.journal_id,"journal_name":db.get(EditorJournal,article.journal_id).name,"title":article.title,"id":article.id,"status":article.status if article.workflow_status!="Legacy" else "Legacy","author_details":article.author_details,"article_number":article.article_number,"has_word":bool(article.word_content),"accepted_at":article.accepted_at,"apc_amount":article.apc_amount if article.apc_amount is not None else account.apc_amount if account else "0.00","apc_currency":article.apc_currency or (account.apc_currency if account else "INR"),"payment_instructions":article.payment_instructions,"payment_reference":article.payment_reference,"payment_verified_at":article.payment_verified_at,"history":article.workflow_history,"has_acceptance_letter":bool(article.acceptance_letter),"emails":[{"id":row.id,"recipient":row.recipient,"template":row.template,"status":row.status,"attempts":row.attempts} for row in db.scalars(select(ArticleWorkflowEmail).where(ArticleWorkflowEmail.article_id==article.id).order_by(ArticleWorkflowEmail.id))]}
+    return {"journal_id":article.journal_id,"journal_name":db.get(EditorJournal,article.journal_id).name,"title":article.title,"id":article.id,"status":article.status if article.workflow_status!="Legacy" else "Legacy","author_details":article.author_details,"article_number":article.article_number,"has_word":bool(article.word_content),"has_reviewer_manuscript":bool(article.reviewer_manuscript_type),"accepted_at":article.accepted_at,"apc_amount":article.apc_amount if article.apc_amount is not None else account.apc_amount if account else "0.00","apc_currency":article.apc_currency or (account.apc_currency if account else "INR"),"payment_instructions":article.payment_instructions,"payment_reference":article.payment_reference,"payment_verified_at":article.payment_verified_at,"history":article.workflow_history,"has_acceptance_letter":bool(article.acceptance_letter),"emails":[{"id":row.id,"recipient":row.recipient,"template":row.template,"status":row.status,"attempts":row.attempts} for row in db.scalars(select(ArticleWorkflowEmail).where(ArticleWorkflowEmail.article_id==article.id).order_by(ArticleWorkflowEmail.id))]}
 
 def private_article(db,editor,article_id):
     query=select(EditorJournal).join(JournalArticle,JournalArticle.journal_id==EditorJournal.id).where(JournalArticle.id==article_id)
@@ -228,6 +229,7 @@ def revise_manuscript(article_id:int,data:ManuscriptUpdate,editor:Editor=Depends
     if data.word_base64:
         previous_hash=hashlib.sha256(article.word_content).hexdigest() if article.word_content else ""
         article.word_content=validate_word(data.word_base64)
+        article.reviewer_manuscript=None;article.reviewer_manuscript_type=""
         # A revision invalidates the old final PDF; retain its fingerprint in the audit history.
         article.pdf_content=None;article.pdf_size=0;article.pdf_filename=None
     article.title=data.title
@@ -245,3 +247,22 @@ def retry_author_emails(article_id:int,editor:Editor=Depends(editor_account),db:
     for row in db.scalars(select(ArticleWorkflowEmail).where(ArticleWorkflowEmail.article_id==article.id,ArticleWorkflowEmail.status=="Failed").with_for_update()):
         row.status="Pending";row.attempts=0;row.next_attempt_at=now();row.lease_until=None;row.last_error=""
     db.commit();return workflow_output(db,article)
+
+class ReviewerManuscriptInput(BaseModel):
+    anonymized_confirmed: StrictBool
+    file_type: Literal["docx","pdf"]
+    file_base64: str = Field(max_length=13981020)
+    model_config=ConfigDict(extra="forbid")
+
+@router.patch("/editor/articles/{article_id}/reviewer-manuscript")
+def save_reviewer_manuscript(article_id:int,data:ReviewerManuscriptInput,editor:Editor=Depends(editor_account),db:Session=Depends(get_db)):
+    journal,article=private_article(db,editor,article_id)
+    if not data.anonymized_confirmed: raise HTTPException(422,"Confirm that author-identifying information has been removed")
+    if data.file_type=="docx": content=validate_word(data.file_base64)
+    else:
+        try: content=base64.b64decode(data.file_base64,validate=True)
+        except (ValueError,binascii.Error): raise HTTPException(422,"Upload a valid PDF")
+        if len(content)>10485760 or not content.startswith(b"%PDF-") or b"%%EOF" not in content[-2048:]: raise HTTPException(422,"Upload a valid PDF up to 10 MB")
+    article.reviewer_manuscript=content;article.reviewer_manuscript_type=data.file_type
+    journal.updated_at=now();db.commit()
+    return workflow_output(db,article)

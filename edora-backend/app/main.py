@@ -79,3 +79,6 @@ app.include_router(admin_article_workflow_router)
 
 from app.editor_approval_routes import router as editor_approval_router
 app.include_router(editor_approval_router)
+
+from app.journal_account_routes import router as journal_account_router
+app.include_router(journal_account_router)

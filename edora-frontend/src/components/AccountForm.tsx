@@ -31,8 +31,7 @@ export default function AccountForm({ mode }: { mode: "login" | "register" | "re
       {mode === "contact" && <label className="wide">Message<textarea name="message" minLength={10} maxLength={5000} required /></label>}
     </div><button disabled={busy} type="submit">{busy ? "Please wait…" : { login: "Log in", register: "Create editor account", resend: "Send verification email", contact: "Send message" }[mode]}</button></form>
     {message && <p role={error ? "alert" : "status"} className={`message ${error ? "error" : ""}`}>{message}</p>}
-    {mode === "login" && <><p>New to JournalSetu? <Link className="textlink" href="/register/editor">Register as an editor</Link> or <Link className="textlink" href="/register/reviewer">as a reviewer</Link></p><Link className="textlink" href="/resend-verification">Resend verification email</Link></>}
-    {mode === "register" && <p>Want to review articles? <Link className="textlink" href="/register/reviewer">Register as a reviewer</Link></p>}
+    {mode === "login" && <><p>New to JournalSetu? <Link className="textlink" href="/register/editor">Register as an editor</Link></p><Link className="textlink" href="/resend-verification">Resend verification email</Link></>}
     {(mode === "register" || mode === "resend") && <p><Link className="textlink" href="/login">Back to log in</Link> · <Link className="textlink" href="/resend-verification">Resend email</Link></p>}
   </section>;
 }

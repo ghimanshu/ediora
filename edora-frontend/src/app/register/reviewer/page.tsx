@@ -1,2 +1,2 @@
-import ReviewerRegistration from "@/components/ReviewerRegistration";
-export default function Page(){return <ReviewerRegistration/>;}
+import { redirect } from "next/navigation";
+export default function ReviewerRegistration() { redirect("/register"); }

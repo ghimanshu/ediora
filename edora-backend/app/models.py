@@ -170,9 +170,12 @@ class JournalIssue(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 class JournalArticle(Base):
+    author_account_id: Mapped[int | None] = mapped_column(ForeignKey("editors.id", ondelete="SET NULL"), nullable=True, index=True)
     author_details: Mapped[list] = mapped_column(JSON,default=list,server_default="[]")
     article_number: Mapped[str] = mapped_column(String(100),default="",server_default="")
     word_content: Mapped[bytes | None] = mapped_column(LargeBinary,nullable=True,deferred=True)
+    reviewer_manuscript: Mapped[bytes | None] = mapped_column(LargeBinary,nullable=True,deferred=True)
+    reviewer_manuscript_type: Mapped[str] = mapped_column(String(10),default="",server_default="")
     workflow_status: Mapped[str] = mapped_column(String(30),default="Legacy",server_default="Legacy")
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True),nullable=True)
     acceptance_letter: Mapped[bytes | None] = mapped_column(LargeBinary,nullable=True,deferred=True)
@@ -430,3 +433,23 @@ class AccountEmailOutbox(Base):
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str] = mapped_column(String(200), default="", server_default="")
+
+
+class JournalAccount(Base):
+    __tablename__ = "journal_accounts"
+    user_id: Mapped[int] = mapped_column(ForeignKey("editors.id", ondelete="CASCADE"), primary_key=True)
+    journal_id: Mapped[int] = mapped_column(ForeignKey("editor_journals.id", ondelete="CASCADE"), index=True)
+
+class JournalAccountSession(Base):
+    __tablename__ = "journal_account_sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("editors.id", ondelete="CASCADE"), index=True)
+    journal_id: Mapped[int] = mapped_column(ForeignKey("editor_journals.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+class JournalPasswordReset(Base):
+    __tablename__ = "journal_password_resets"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("editors.id", ondelete="CASCADE"), index=True)
+    journal_id: Mapped[int] = mapped_column(ForeignKey("editor_journals.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

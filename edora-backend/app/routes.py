@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DBSession
 from app.config import settings
 from app.database import get_db
-from app.models import Editor, Verification, Session, Contact, WebsiteTemplateSelection, EditorJournal, EditorJournalPage, JournalIssue, JournalVolume, JournalArticle
+from app.models import Editor, Verification, Session, Contact, WebsiteTemplateSelection, EditorJournal, EditorJournalPage, JournalIssue, JournalVolume, JournalArticle, JournalAccount, ReviewerAssignment
 from app.schemas import AdminUserUpdate, UserList, Register, Login, TokenInput, EditorOutput, EmailInput, ContactInput
 from app.security import password_hasher, DUMMY_HASH, new_token, digest
 from app.emails import send_email
@@ -81,6 +81,8 @@ def login(data: Login, db: DBSession = Depends(get_db)):
     valid = password_hasher.verify(data.password, editor.password_hash if editor else DUMMY_HASH)
     if not editor or not valid:
         raise HTTPException(401, "Invalid email or password")
+    if editor.role in {"author", "reviewer"}:
+        raise HTTPException(403, "Sign in through your journal website")
     if not editor.is_active:
         raise HTTPException(403, "Account is inactive")
     if editor.role == "editor" and editor.approval_status != "Approved":
@@ -147,8 +149,17 @@ def list_users(offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100
         term = "%" + search.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
         filters.append(or_(*(column.ilike(term, escape="!") for column in
                             (Editor.email, Editor.first_name, Editor.last_name))))
-    return {"items": db.scalars(select(Editor).where(*filters).order_by(Editor.id.desc()).offset(offset).limit(limit)).all(),
-            "total": db.scalar(select(func.count()).select_from(Editor).where(*filters))}
+    users = db.scalars(select(Editor).where(*filters).order_by(Editor.id.desc()).offset(offset).limit(limit)).all()
+    ids = [user.id for user in users]
+    journals = {user.id: set() for user in users}
+    if ids:
+        for user_id, name in db.execute(select(JournalAccount.user_id, EditorJournal.name).join(EditorJournal, EditorJournal.id == JournalAccount.journal_id).where(JournalAccount.user_id.in_(ids))):
+            journals[user_id].add(name)
+        # Existing global reviewers may have assignments across multiple journals.
+        for user_id, name in db.execute(select(ReviewerAssignment.reviewer_id, EditorJournal.name).join(JournalArticle, JournalArticle.id == ReviewerAssignment.article_id).join(EditorJournal, EditorJournal.id == JournalArticle.journal_id).where(ReviewerAssignment.reviewer_id.in_(ids))):
+            journals[user_id].add(name)
+    items = [{**EditorOutput.model_validate(user).model_dump(), "associated_journals": sorted(journals[user.id])} for user in users]
+    return {"items": items, "total": db.scalar(select(func.count()).select_from(Editor).where(*filters))}
 
 def managed_user(db, user_id, allow_admin=False):
     editor = db.scalar(select(Editor).where(Editor.id == user_id).with_for_update())
