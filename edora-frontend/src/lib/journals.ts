@@ -30,9 +30,9 @@ export function journalPublicationMissing(info: JournalInfo) {
   const board = info.editorial_board ?? [];
   if (!board.length || board.some(member => !member.first_name?.trim() || !member.last_name?.trim() || !member.official_email?.trim() || !member.institution?.trim() || !member.country)) missing.push("Editorial board");
   if (info.journal_level === "International" && new Set(board.map(member=>member.country).filter(Boolean)).size < 2) missing.push("Editors from at least two countries");
-  if (!["Monthly", "Quarterly", "Biannually", "Annually"].includes(info.frequency)) missing.push("Frequency");
+  if (!["Monthly", "Bi-monthly", "Quarterly", "Biannually", "Annually"].includes(info.frequency)) missing.push("Frequency");
   if (!(info.languages ?? []).length) missing.push("Language");
-  if (!["Single Blind", "Double Blind"].includes(info.review_process)) missing.push("Review process");
+  if (!["Single Blind", "Double Blind", "Peer Review"].includes(info.review_process)) missing.push("Review process");
   if (!info.access) missing.push("Access");
   if (!info.copyright?.trim()) missing.push("Copyright");
   return missing;

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 const groups = [
   { title: "Management", items: [
     { href: "/admin/notifications", title: "Notifications", detail: "System messages & updates", icon: "notifications" },
+    { href: "/admin/editor-approvals", title: "Editor approvals", detail: "Review editor registrations", icon: "users" },
     { href: "/admin", title: "Users", detail: "Manage users", icon: "users" },
     { href: "/admin/emails", title: "Emails", detail: "Manage email templates", icon: "pages" },
     { href: "/admin/templates", title: "Templates", detail: "Manage website templates", icon: "templates" },

@@ -3,7 +3,7 @@ import logging,time
 from datetime import timedelta
 from sqlalchemy import select,or_
 from app.database import SessionLocal
-from app.models import ArticleWorkflowEmail,JournalArticle,ReviewerAssignment,now
+from app.models import ArticleWorkflowEmail,JournalArticle,ReviewerAssignment,JournalEmailOutbox,AccountEmailOutbox,now
 from app.email_templates import render_email
 from app.emails import send_email
 from app.config import settings
@@ -54,11 +54,56 @@ def process_one():
         row.lease_until=None;db.commit()
     return True
 
+def process_journal_email():
+    with SessionLocal() as db:
+        row=db.scalar(select(JournalEmailOutbox).where(JournalEmailOutbox.status.in_(["Pending","Retrying","Sending"]),JournalEmailOutbox.next_attempt_at<=now(),or_(JournalEmailOutbox.lease_until.is_(None),JournalEmailOutbox.lease_until<now())).order_by(JournalEmailOutbox.id).with_for_update(skip_locked=True).limit(1))
+        if not row: return False
+        row.status="Sending";row.lease_until=now()+timedelta(minutes=3);row.attempts+=1
+        identifier=row.id;db.commit()
+    with SessionLocal() as db:
+        row=db.get(JournalEmailOutbox,identifier)
+        if not row: return True
+        try:
+            subject,body=render_email(row.template,row.context,journal_id=row.journal_id)
+            body.reply_to=row.context.get("editor_email","")
+            send_email(row.recipient,subject,body)
+            row.status="Sent";row.last_error=""
+        except Exception as error:
+            row.status="Failed" if row.attempts>=8 else "Retrying";row.last_error=type(error).__name__
+            row.next_attempt_at=now()+timedelta(seconds=min(3600,30*2**row.attempts))
+            logger.warning("Journal email %s delivery failed (%s)",identifier,type(error).__name__)
+        row.lease_until=None;db.commit()
+    return True
+
+def process_account_email():
+    with SessionLocal() as db:
+        row=db.scalar(select(AccountEmailOutbox).where(AccountEmailOutbox.status.in_(["Pending","Retrying","Sending"]),AccountEmailOutbox.next_attempt_at<=now(),or_(AccountEmailOutbox.lease_until.is_(None),AccountEmailOutbox.lease_until<now())).order_by(AccountEmailOutbox.id).with_for_update(skip_locked=True).limit(1))
+        if not row: return False
+        row.status="Sending";row.lease_until=now()+timedelta(minutes=3);row.attempts+=1
+        identifier=row.id;db.commit()
+    with SessionLocal() as db:
+        row=db.get(AccountEmailOutbox,identifier)
+        if not row: return True
+        try:
+            subject,body=render_email(row.template,row.context)
+            body.reply_to=row.context.get("admin_contact","")
+            send_email(row.recipient,subject,body)
+            row.status="Sent";row.last_error=""
+        except Exception as error:
+            row.status="Failed" if row.attempts>=8 else "Retrying";row.last_error=type(error).__name__
+            row.next_attempt_at=now()+timedelta(seconds=min(3600,30*2**row.attempts))
+            logger.warning("Account email %s delivery failed (%s)",identifier,type(error).__name__)
+        row.lease_until=None;db.commit()
+    return True
+
 def main():
     logging.basicConfig(level=logging.INFO)
     while True:
         try:
-            if not process_one():time.sleep(settings.article_mail_poll_seconds)
+            article_processed=process_one()
+            journal_processed=process_journal_email()
+            account_processed=process_account_email()
+            if not article_processed and not journal_processed and not account_processed:time.sleep(settings.article_mail_poll_seconds)
         except Exception:
             logger.exception("Article mail worker failed")
             time.sleep(settings.article_mail_poll_seconds)

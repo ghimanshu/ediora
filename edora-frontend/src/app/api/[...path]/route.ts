@@ -13,7 +13,9 @@ const allowed: Record<string, string> = {
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const path = (await context.params).path.join("/");
   const versionFile = /^admin\/deployments\/[1-9]\d*\/site\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/.test(path);
-  const methods = /^(?:editor|admin)\/email-templates$/.test(path) ? ["GET"]
+  const methods = path === "admin/editor-approvals" ? ["GET"]
+    : /^admin\/editor-approvals\/[1-9]\d*\/decision$/.test(path) ? ["POST"]
+    : /^(?:editor|admin)\/email-templates$/.test(path) ? ["GET"]
     : /^(?:editor|admin)\/email-templates\/[a-z][a-z0-9_]*$/.test(path) ? ["PATCH"]
     : (path === "editor/reviewers" || path === "admin/reviewers" || path === "reviewer/articles") ? ["GET"]
     : /^(?:editor|admin)\/articles\/[1-9]\d*\/reviewers$/.test(path) ? ["GET", "POST"]

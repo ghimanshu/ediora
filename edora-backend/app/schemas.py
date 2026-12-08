@@ -47,6 +47,7 @@ class EditorOutput(EmailInput):
     phone: str
     gender: str
     role: Literal["editor", "super_admin", "reviewer"]
+    approval_status: str = "Approved"
     is_active: bool
     is_verified: bool
     model_config = ConfigDict(from_attributes=True)

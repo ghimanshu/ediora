@@ -76,3 +76,6 @@ app.include_router(email_template_router)
 
 from app.admin_article_workflow import router as admin_article_workflow_router
 app.include_router(admin_article_workflow_router)
+
+from app.editor_approval_routes import router as editor_approval_router
+app.include_router(editor_approval_router)

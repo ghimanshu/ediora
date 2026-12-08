@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api/v1")
 bearer = HTTPBearer(auto_error=False)
 logger = logging.getLogger(__name__)
 GENERIC = {"message": "If eligible, a verification email has been sent. Check your inbox."}
+REGISTRATION_RECEIVED = {"message": "If eligible, your registration request has been submitted for administrator review."}
 
 def now():
     return datetime.now(timezone.utc)
@@ -32,29 +33,31 @@ def verification_email(db, editor):
     db.commit()
     try:
         send_email(editor.email,*render_email("verification",{"verification_minutes":settings.verification_minutes,"verification_url":f"{settings.frontend_url}/verify-email?token={token}"}))
+        return True
     except Exception:
         # Keep account recoverable via resend; never log tokens or mail body.
         logger.warning("Verification delivery failed; use resend after checking SMTP configuration")
+        return False
 
 @router.post("/auth/register", status_code=202)
 def register(data: Register, db: DBSession = Depends(get_db)):
     if db.scalar(select(Editor).where(Editor.email == data.email)):
-        return GENERIC
-    editor = Editor(**data.model_dump(exclude={"password"}), password_hash=password_hasher.hash(data.password))
+        return REGISTRATION_RECEIVED
+    editor = Editor(**data.model_dump(exclude={"password"}), password_hash=password_hasher.hash(data.password), approval_status="Pending")
     db.add(editor)
     try:
+        db.flush()
+        notify_admins(db,"Editor registration awaiting approval",f"A new editor registration requires review: {editor.first_name} {editor.last_name}.","/admin/editor-approvals")
         db.commit()
     except IntegrityError:
         db.rollback()
-        return GENERIC
-    editor = db.scalar(select(Editor).where(Editor.id == editor.id).with_for_update())
-    verification_email(db, editor)
-    return GENERIC
+        return REGISTRATION_RECEIVED
+    return REGISTRATION_RECEIVED
 
 @router.post("/auth/resend-verification", status_code=202)
 def resend(data: EmailInput, db: DBSession = Depends(get_db)):
     editor = db.scalar(select(Editor).where(Editor.email == data.email).with_for_update())
-    if editor and not editor.is_verified:
+    if editor and editor.is_active and not editor.is_verified and (editor.role != "editor" or editor.approval_status == "Approved"):
         verification_email(db, editor)
     return GENERIC
 
@@ -65,6 +68,8 @@ def verify(data: TokenInput, db: DBSession = Depends(get_db)):
     if not record:
         raise HTTPException(400, "Verification link is invalid or expired. Request a new link.")
     editor = db.get(Editor, record.editor_id)
+    if not editor or not editor.is_active or (editor.role == "editor" and editor.approval_status != "Approved"):
+        raise HTTPException(400, "Verification link is invalid or expired. Request a new link after approval.")
     editor.is_verified = True
     db.execute(delete(Verification).where(Verification.editor_id == editor.id))
     db.commit()
@@ -78,6 +83,8 @@ def login(data: Login, db: DBSession = Depends(get_db)):
         raise HTTPException(401, "Invalid email or password")
     if not editor.is_active:
         raise HTTPException(403, "Account is inactive")
+    if editor.role == "editor" and editor.approval_status != "Approved":
+        raise HTTPException(403, "Your editor registration has not been approved")
     if not editor.is_verified:
         raise HTTPException(403, "Verify your email before signing in")
     token = new_token()
@@ -93,7 +100,7 @@ def current_editor(request: Request, credentials: HTTPAuthorizationCredentials |
     if not session:
         raise HTTPException(401, "Session expired or invalid")
     editor = db.get(Editor, session.editor_id)
-    if not editor or not editor.is_verified or not editor.is_active:
+    if not editor or not editor.is_verified or not editor.is_active or (editor.role == "editor" and editor.approval_status != "Approved"):
         raise HTTPException(401, "Sign in required")
     requested_code=request.query_params.get("editor_code")
     header_code=request.headers.get("x-editor-code")
