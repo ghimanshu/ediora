@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import NotificationBadge from "@/components/NotificationBadge";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -8,6 +8,7 @@ const groups = [
     { href: "/admin/editor-approvals", title: "Editor approvals", detail: "Review editor registrations", icon: "users" },
     { href: "/admin", title: "Users", detail: "Manage users", icon: "users" },
     { href: "/admin/emails", title: "Emails", detail: "Manage email templates", icon: "pages" },
+    { href: "/admin/pdf-templates", title: "PDF templates", detail: "Manage publication PDF templates", icon: "templates" },
     { href: "/admin/templates", title: "Templates", detail: "Manage website templates", icon: "templates" },
     { href: "/admin/doi-requests", title: "DOI Requests", detail: "Zenodo registration queue", icon: "pages" },
     { href: "/admin/pages", title: "Pages", detail: "Manage web pages", icon: "pages" },
@@ -27,3 +28,4 @@ export default function AdminNavigation() {
   const pathname = usePathname();
   return <div className="admin-nav-groups">{groups.map(group => <section className="admin-nav-group" key={group.title}><p className="admin-nav-label" id={`admin-group-${group.title.toLowerCase()}`}>{group.title}</p><nav className="admin-navigation" aria-labelledby={`admin-group-${group.title.toLowerCase()}`}>{group.items.map(item => <Link key={item.href} href={item.href} aria-current={(pathname === item.href || (item.href !== "/admin" && pathname.startsWith(`${item.href}/`))) ? "page" : undefined}><Icon name={item.icon} /><span><strong>{item.title}{item.href === "/admin/notifications" && <NotificationBadge />}</strong></span></Link>)}</nav></section>)}</div>;
 }
+

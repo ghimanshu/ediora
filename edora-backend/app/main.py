@@ -82,3 +82,6 @@ app.include_router(editor_approval_router)
 
 from app.journal_account_routes import router as journal_account_router
 app.include_router(journal_account_router)
+
+from app.pdf_templates import router as pdf_template_router
+app.include_router(pdf_template_router)

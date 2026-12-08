@@ -1,4 +1,4 @@
-"""Journal-scoped Word submission, acceptance and manual payment verification."""
+﻿"""Journal-scoped Word submission, acceptance and manual payment verification."""
 import base64,binascii,hashlib
 from datetime import timedelta,timezone
 from typing import Literal
@@ -83,7 +83,7 @@ def queue_authors(db,article,journal,template,event_key,extra=None):
 
 def workflow_output(db,article):
     account=db.get(EditorAccountSettings,db.get(EditorJournal,article.journal_id).editor_id)
-    return {"journal_id":article.journal_id,"journal_name":db.get(EditorJournal,article.journal_id).name,"title":article.title,"id":article.id,"status":article.status if article.workflow_status!="Legacy" else "Legacy","author_details":article.author_details,"article_number":article.article_number,"has_word":bool(article.word_content),"has_reviewer_manuscript":bool(article.reviewer_manuscript_type),"accepted_at":article.accepted_at,"apc_amount":article.apc_amount if article.apc_amount is not None else account.apc_amount if account else "0.00","apc_currency":article.apc_currency or (account.apc_currency if account else "INR"),"payment_instructions":article.payment_instructions,"payment_reference":article.payment_reference,"payment_verified_at":article.payment_verified_at,"history":article.workflow_history,"has_acceptance_letter":bool(article.acceptance_letter),"emails":[{"id":row.id,"recipient":row.recipient,"template":row.template,"status":row.status,"attempts":row.attempts} for row in db.scalars(select(ArticleWorkflowEmail).where(ArticleWorkflowEmail.article_id==article.id).order_by(ArticleWorkflowEmail.id))]}
+    return {"journal_id":article.journal_id,"journal_description":journal_identity(db.get(EditorJournal,article.journal_id)).get("description") or "","journal_name":db.get(EditorJournal,article.journal_id).name,"title":article.title,"id":article.id,"status":article.status if article.workflow_status!="Legacy" else "Legacy","author_details":article.author_details,"article_number":article.article_number,"has_word":bool(article.word_content),"has_reviewer_manuscript":bool(article.reviewer_manuscript_type),"accepted_at":article.accepted_at,"apc_amount":article.apc_amount if article.apc_amount is not None else account.apc_amount if account else "0.00","apc_currency":article.apc_currency or (account.apc_currency if account else "INR"),"payment_instructions":article.payment_instructions,"payment_reference":article.payment_reference,"payment_verified_at":article.payment_verified_at,"history":article.workflow_history,"has_acceptance_letter":bool(article.acceptance_letter),"emails":[{"id":row.id,"recipient":row.recipient,"template":row.template,"status":row.status,"attempts":row.attempts} for row in db.scalars(select(ArticleWorkflowEmail).where(ArticleWorkflowEmail.article_id==article.id).order_by(ArticleWorkflowEmail.id))]}
 
 def private_article(db,editor,article_id):
     query=select(EditorJournal).join(JournalArticle,JournalArticle.journal_id==EditorJournal.id).where(JournalArticle.id==article_id)
@@ -280,3 +280,4 @@ def save_reviewer_manuscript(article_id:int,data:ReviewerManuscriptInput,editor:
     article.workflow_history=[*(article.workflow_history or []),{"at":now().isoformat(),"status":article.status,"actor":editor.id,"note":note}]
     journal.updated_at=now();db.commit()
     return workflow_output(db,article)
+

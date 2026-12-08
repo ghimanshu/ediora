@@ -16,3 +16,5 @@ reportlab>=4.4,<5
 
 cryptography>=46,<47
 pillow>=11.3,<12
+weasyprint>=65,<67
+mammoth>=1.9,<2
