@@ -53,7 +53,7 @@ def account_output(row,editor_id):
             bank=envelope["bank_details"]
         except (InvalidToken,ValueError,KeyError,TypeError):
             raise HTTPException(503,"Bank details cannot be read securely. Contact the administrator.")
-    return {"bank_details":bank,"apc_amount":row.apc_amount if row else "0.00","apc_currency":row.apc_currency if row else "INR"}
+    return {"bank_details":bank,"apc_amount":row.apc_amount if row else "0.00","apc_currency":row.apc_currency if row else "INR","apc_configured":getattr(row,"apc_configured",False) if row else False}
 
 @router.get("/account-settings")
 def get_account(response:Response,editor:Editor=Depends(editor_account),db:Session=Depends(get_db)):
@@ -71,7 +71,8 @@ def update_account(data:AccountUpdate,response:Response,editor:Editor=Depends(ed
         else:
             bank=data.bank_details.model_dump();bank["account_number"]=data.bank_details.account_number.get_secret_value()
             row.bank_ciphertext=cipher().encrypt(json.dumps({"editor_id":editor.id,"bank_details":bank}).encode()).decode()
-    if data.apc_amount is not None: row.apc_amount=format(data.apc_amount,".2f")
+    if data.apc_amount is not None:
+        row.apc_amount=format(data.apc_amount,".2f");row.apc_configured=True
     if data.apc_currency is not None: row.apc_currency=data.apc_currency
     result=account_output(row,editor.id)
     db.commit();response.headers["Cache-Control"]="no-store, private"

@@ -90,6 +90,9 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
     article_slug="article"
     while any(p["slug"]==article_slug for p in entries): article_slug+="-details"
     entries.append({"slug":article_slug,"title":"Article","html":"","hidden":True})
+    account_slug="journal-account"
+    while any(p["slug"]==account_slug for p in entries): account_slug+="-page"
+    entries.append({"slug":account_slug,"title":"Account","html":'<section data-journal-account><noscript>Enable JavaScript to use your journal account.</noscript></section>',"hidden":True})
     home = next((p for p in entries if p["slug"] == "home"), entries[0])
     files = {home["slug"]: "index.html"}
     used = {"index.html"}
@@ -114,6 +117,9 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
         row = index + 1 if not sidebar else content_row if section.type == "menu" else main.index(section) + 1
         column = "1 / -1" if not sidebar or section.type not in {"menu", "content"} else "1" if (section.type == "menu") == (layout.menu_position == "left") else "2"
         styles.append(f".section-{section.type}{{grid-row:{row};grid-column:{column};background:{section.background_color};color:{section.text_color}}}")
+    styles.append(".journal-account-nav{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.journal-account-nav button{background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer}.journal-account-card,.journal-account-item{padding:22px;margin:16px 0;border:1px solid #d6e3db;border-radius:8px;background:#fff}.journal-account-card form,.journal-account-card{max-width:720px}.journal-account-card label,.journal-account-item label{display:block;font-weight:600;margin:12px 0}.journal-account-card input,.journal-account-card select,.journal-account-card textarea,.journal-account-item textarea{display:block;box-sizing:border-box;width:100%;padding:10px;margin-top:5px;border:1px solid #b7c9bd;border-radius:5px;font:inherit}.journal-account-card textarea,.journal-account-item textarea{min-height:110px}.journal-account-card button,.journal-account-item button,.journal-account-action{display:inline-block;padding:9px 14px;border:0;border-radius:5px;background:#214d3e;color:white;cursor:pointer}.journal-account-captcha{display:flex;gap:12px;align-items:center}.journal-account-message:not(:empty){padding:10px;background:#fff4c6;border-radius:5px}.journal-account-item h2{font-size:18px}.journal-account-item p{margin:8px 0}")
+    styles.append(".journal-expertise{border:1px solid #d6e3db;border-radius:6px;padding:16px}.journal-expertise[hidden]{display:none}.journal-expertise-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}.journal-account-card .journal-expertise-grid label{display:flex;gap:8px;align-items:start;margin:0;padding:8px;border:1px solid #d6e3db;border-radius:5px;font-weight:400}.journal-account-card .journal-expertise-grid input{width:auto;margin:3px 0 0}")
+    styles.append(".journal-header-right{display:flex;flex-direction:column;align-items:flex-end;gap:16px}.journal-account-nav{justify-content:flex-end;font:600 13px/1.4 system-ui,sans-serif}.journal-account-nav a,.journal-account-nav button{color:inherit;border:1px solid currentColor;border-radius:5px;padding:7px 11px;text-decoration:none;background:transparent;font:inherit;cursor:pointer}.journal-account-nav a:hover,.journal-account-nav button:hover{background:#ffffff20}.journal-header-right .journal-header-chief{max-width:none}@media(max-width:650px){.journal-header-right{width:100%;align-items:flex-end}.journal-header-right .journal-header-chief{align-self:flex-start}}")
     styles.append(".journal-logo{display:block;max-width:240px;max-height:100px;width:auto;height:auto;object-fit:contain;margin-bottom:12px}")
     folder = journal.slug
     output = BytesIO()
@@ -124,11 +130,12 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
             import base64
             archive.writestr(f"{folder}/assets/journal-logo.png",base64.b64decode(logo.split(",",1)[1],validate=True))
         archive.writestr(f"{folder}/assets/styles.css", "\n".join(styles))
-        config = {"api_origin": api_origin, "editor_code": editor_code, "journal_slug": journal.slug,"article_page":files[article_slug]}
+        config = {"api_origin": api_origin, "editor_code": editor_code, "journal_slug": journal.slug,"article_page":files[article_slug],"account_page":files[account_slug]}
         archive.writestr(f"{folder}/assets/journal-config.js", "// Set api_origin to your running frontend application's HTTPS origin.\nwindow.JOURNALSETU_JOURNAL = Object.freeze(" + json.dumps(config) + ");\n")
         for asset in ("citeproc.js","citation-styles.js","citation-runtime.js","CITATION_LICENSE.txt","journal-announcements.js"):
             archive.writestr(f"{folder}/assets/{asset}",(Path(__file__).parent/"static"/asset).read_text(encoding="utf-8"))
         archive.writestr(f"{folder}/assets/journal-feed.js", (Path(__file__).parent / "static/journal-feed.js").read_text(encoding="utf-8"))
+        archive.writestr(f"{folder}/assets/journal-account.js", (Path(__file__).parent / "static/journal-account.js").read_text(encoding="utf-8"))
         archive.writestr(f"{folder}/assets/journal-submission.js", (Path(__file__).parent / "static/journal-submission.js").read_text(encoding="utf-8"))
         archive.writestr(f"{folder}/assets/journal-info.js", (Path(__file__).parent / "static/journal-info.js").read_text(encoding="utf-8"))
         if layout.show_downloads:
@@ -142,7 +149,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
             rewrite.feed(page["html"])
             rewrite.close()
             content = "".join(rewrite.parts)
-            scripts = '<script src="assets/journal-config.js"></script><script defer src="assets/journal-info.js"></script>'
+            scripts = '<script src="assets/journal-config.js"></script><script defer src="assets/journal-info.js"></script><script defer src="assets/journal-account.js"></script>'
             if page["slug"] in {"current", "archives", article_slug}:
                 content = re.sub(r"^\s*<h1\b[^>]*>[\s\S]*?</h1>", "", content, count=1, flags=re.IGNORECASE)
                 content += f'<section class="journal-live-feed" data-journal-feed="{"article" if page["slug"]==article_slug else page["slug"]}" aria-label="Published issues and articles"><noscript>Enable JavaScript to load published issues and articles.</noscript></section>'
@@ -152,8 +159,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
                 scripts+='<script defer src="assets/journal-announcements.js"></script>'
             if page["slug"] in {"submission", "submissions"}:
                 content = re.sub(r'<a\b[^>]*href="mailto:[^"]*"[^>]*>[\s\S]*?</a>', "", content, flags=re.IGNORECASE)
-                content += '<section data-journal-submission><noscript>Enable JavaScript to submit your manuscript.</noscript></section>'
-                scripts += '<script defer src="assets/journal-submission.js"></script>'
+                content += '<p>Authors can submit manuscripts through their journal account.</p><p><a href="' + escape(files[account_slug], quote=True) + '#articles">Log in or register to submit an article</a></p>'
             if page["slug"] == "contact-us" and editor_email:
                 content += '<p class="journal-contact-email"><strong>Editorial office:</strong> <a href="mailto:' + escape(editor_email,quote=True) + '">' + escape(editor_email) + '</a></p>'
             sections = []
@@ -182,7 +188,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
                             links.append('<details class="journal-menu-group" data-active="' + active + '"' + (' open' if active == 'true' else '') + '><summary>' + escape(group) + '</summary><div class="journal-menu-children">' + "".join(child_links) + '</div></details>')
                         else:
                             links.extend(child_links)
-                    body = '<nav class="navigation" aria-label="Journal pages">' + "".join(links) + "</nav>"
+                    body = '<nav class="navigation" aria-label="Journal pages">' + "".join(links) + '<span data-journal-articles-nav></span></nav>'
                 elif section.type == "content":
                     body = '<article class="journal-main-content">' + content + "</article>"
                     show_submissions = layout.show_submissions if layout.show_submissions is not None else layout.show_journal_info
@@ -207,7 +213,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
                         name = str((journal.journal_info or {}).get("editor_in_chief", "")).strip()
                         hidden = "" if name else " hidden"
                         chief = '<div class="journal-header-chief" data-editor-in-chief' + hidden + '><strong>Editor-in-Chief:</strong><span data-editor-in-chief-value>' + escape(name) + '</span></div>'
-                    body = '<div class="journal-site-header"><div class="journal-site-brand">' + ('<img class="journal-logo" src="assets/journal-logo.png" alt="' + escape(journal.name,quote=True) + ' logo">' if logo else '') + '<h2 data-journal-header-name>' + escape(section.title) + '</h2><p class="section-text" data-journal-header-description>' + escape(section.content) + '</p></div>' + chief + '</div>'
+                    body = '<div class="journal-site-header"><div class="journal-site-brand">' + ('<img class="journal-logo" src="assets/journal-logo.png" alt="' + escape(journal.name,quote=True) + ' logo">' if logo else '') + '<h2 data-journal-header-name>' + escape(section.title) + '</h2><p class="section-text" data-journal-header-description>' + escape(section.content) + '</p></div>' + '<div class="journal-header-right"><nav class="journal-account-nav" data-journal-account-nav aria-label="Account"></nav>' + chief + '</div></div>'
                 else:
                     body = f'<h2>{escape(section.title)}</h2><p class="section-text">{escape(section.content)}</p>'
                 sections.append(f'<section class="section section-{section.type}">{body}</section>')

@@ -79,9 +79,9 @@ class JournalInfo(BaseModel):
         if not self.languages and self.language:
             self.languages=list(dict.fromkeys(part.strip() for part in self.language.split(",") if part.strip()))
         if self.languages: self.language=", ".join(self.languages)
-        aliases={"monthly":"Monthly","quarterly":"Quarterly","four iss./ year":"Quarterly","four issues / year":"Quarterly","biannually":"Biannually","byannually":"Biannually","annually":"Annually"}
+        aliases={"monthly":"Monthly","bi-monthly":"Bi-monthly","bimonthly":"Bi-monthly","quarterly":"Quarterly","four iss./ year":"Quarterly","four issues / year":"Quarterly","biannually":"Biannually","byannually":"Biannually","annually":"Annually"}
         self.frequency=aliases.get(self.frequency.casefold(),self.frequency)
-        self.review_process={"single-blind":"Single Blind","single blind":"Single Blind","double-blind":"Double Blind","double blind":"Double Blind"}.get(self.review_process.casefold(),self.review_process)
+        self.review_process={"single-blind":"Single Blind","single blind":"Single Blind","double-blind":"Double Blind","double blind":"Double Blind","peer review":"Peer Review"}.get(self.review_process.casefold(),self.review_process)
         if not self.access: self.access={"yes":"Open","open":"Open","gold":"Gold","premium":"Premium"}.get(self.open_access.casefold(),"")
         if self.access: self.open_access=self.access
         chiefs=[member.name for member in self.editorial_board if member.role=="Editor-in-Chief"]
@@ -97,9 +97,9 @@ def journal_publication_missing(info):
     if not data.editorial_board: missing.append("Editor board (at least one member)")
     if any(not member.first_name or not member.last_name or not member.official_email or not member.institution or not member.country for member in data.editorial_board): missing.append("Every editor needs first name, last name, official email, institution and country")
     if data.journal_level=="International" and len({member.country for member in data.editorial_board if member.country})<2: missing.append("International journals need editors from at least two different countries")
-    if data.frequency not in {"Monthly","Quarterly","Biannually","Annually"}: missing.append("Frequency")
+    if data.frequency not in {"Monthly","Bi-monthly","Quarterly","Biannually","Annually"}: missing.append("Frequency")
     if not data.languages: missing.append("Language (at least one)")
-    if data.review_process not in {"Single Blind","Double Blind"}: missing.append("Review process")
+    if data.review_process not in {"Single Blind","Double Blind","Peer Review"}: missing.append("Review process")
     if not data.access: missing.append("Access")
     if not data.copyright: missing.append("Copyright")
     return missing

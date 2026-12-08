@@ -226,6 +226,7 @@ def update_journal_info(data: JournalInfo, editor: Editor = Depends(editor_accou
     protect_editorial_identity(journal,data.model_dump())
     if journal.status=="Published": require_publishable_journal(journal,data.model_dump())
     identity=journal_identity(journal)
+    old_emails={str(member.get("official_email") or member.get("email") or "").strip().lower() for member in (journal.journal_info or {}).get("editorial_board",[])}
     if data.journal_name is not None and data.journal_name!=journal.name:
         from app.doi_service import protect_related_publication
         from app.publication_hierarchy import invalidate_preparations
@@ -235,6 +236,14 @@ def update_journal_info(data: JournalInfo, editor: Editor = Depends(editor_accou
     journal.journal_info={**data.model_dump(),"journal_name":journal.name,"description":data.description if data.description is not None else identity["description"]}
     journal.template_layout=journal_layout(journal)
     if data.editorial_board: ensure_board_page(db,journal)
+    from app.models import JournalEmailOutbox
+    owner=db.get(Editor,journal.editor_id)
+    queued=set(old_emails)
+    for member in data.editorial_board:
+        address=str(member.official_email or member.email).strip().lower()
+        if address and address not in queued:
+            db.add(JournalEmailOutbox(journal_id=journal.id,recipient=address,template="editorial_member_welcome",context={"member_name":member.name,"member_role":member.role,"journal_name":journal.name,"journal_description":journal_identity(journal)["description"],"editor_email":owner.email}))
+            queued.add(address)
     if journal.status=="Published": lock_editorial_identity(journal)
     journal.updated_at = now()
     db.commit()

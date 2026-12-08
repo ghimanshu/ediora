@@ -34,8 +34,8 @@ def revise(article_id:int,data:workflow.ManuscriptUpdate,admin:Editor=Depends(cu
 def retry(article_id:int,admin:Editor=Depends(current_admin),db:Session=Depends(get_db)):
     return workflow.retry_author_emails(article_id,editor=admin,db=db)
 @router.get("/reviewers")
-def reviewers(admin:Editor=Depends(current_admin),db:Session=Depends(get_db)):
-    return reviewer.reviewers(editor=admin,db=db)
+def reviewers(article_id:int|None=None,admin:Editor=Depends(current_admin),db:Session=Depends(get_db)):
+    return reviewer.reviewers(article_id=article_id,editor=admin,db=db)
 @router.get("/articles/{article_id}/reviewers")
 def list_reviewers(article_id:int,admin:Editor=Depends(current_admin),db:Session=Depends(get_db)):
     return reviewer.article_reviewers(article_id,editor=admin,db=db)
@@ -57,3 +57,7 @@ def get_doi_request(article_id:int,admin:Editor=Depends(current_admin),db:Sessio
 def request_doi(article_id:int,admin:Editor=Depends(current_admin),db:Session=Depends(get_db)):
     _,article=workflow.private_article(db,admin,article_id)
     return public_summary(create_request(db,article,admin))
+
+@router.patch("/articles/{article_id}/reviewer-manuscript")
+def reviewer_manuscript(article_id:int,data:workflow.ReviewerManuscriptInput,admin:Editor=Depends(current_admin),db:Session=Depends(get_db)):
+    return workflow.save_reviewer_manuscript(article_id,data,editor=admin,db=db)

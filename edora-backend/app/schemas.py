@@ -46,7 +46,8 @@ class EditorOutput(EmailInput):
     last_name: str
     phone: str
     gender: str
-    role: Literal["editor", "super_admin", "reviewer"]
+    role: Literal["editor", "super_admin", "reviewer", "author"]
+    approval_status: str = "Approved"
     is_active: bool
     is_verified: bool
     model_config = ConfigDict(from_attributes=True)
@@ -69,6 +70,9 @@ class AdminUserUpdate(EmailInput):
         if not value.strip(): raise ValueError("Name cannot be blank")
         return value.strip()
 
+class UserListItem(EditorOutput):
+    associated_journals: list[str] = Field(default_factory=list)
+
 class UserList(BaseModel):
-    items: list[EditorOutput]
+    items: list[UserListItem]
     total: int

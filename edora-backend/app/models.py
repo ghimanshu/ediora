@@ -23,6 +23,7 @@ class Editor(Base):
     email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="editor")
+    approval_status: Mapped[str] = mapped_column(String(24), default="Approved", server_default="Approved")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -52,6 +53,7 @@ class EditorAccountSettings(Base):
     bank_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
     apc_amount: Mapped[str] = mapped_column(String(20), default="0.00", server_default="0.00")
     apc_currency: Mapped[str] = mapped_column(String(3), default="INR", server_default="INR")
+    apc_configured: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 class Verification(Base):
     __tablename__ = "verifications"
@@ -168,9 +170,12 @@ class JournalIssue(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 class JournalArticle(Base):
+    author_account_id: Mapped[int | None] = mapped_column(ForeignKey("editors.id", ondelete="SET NULL"), nullable=True, index=True)
     author_details: Mapped[list] = mapped_column(JSON,default=list,server_default="[]")
     article_number: Mapped[str] = mapped_column(String(100),default="",server_default="")
     word_content: Mapped[bytes | None] = mapped_column(LargeBinary,nullable=True,deferred=True)
+    reviewer_manuscript: Mapped[bytes | None] = mapped_column(LargeBinary,nullable=True,deferred=True)
+    reviewer_manuscript_type: Mapped[str] = mapped_column(String(10),default="",server_default="")
     workflow_status: Mapped[str] = mapped_column(String(30),default="Legacy",server_default="Legacy")
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True),nullable=True)
     acceptance_letter: Mapped[bytes | None] = mapped_column(LargeBinary,nullable=True,deferred=True)
@@ -391,3 +396,60 @@ class EmailTemplateLayout(Base):
     __tablename__ = "email_template_layout"
     id: Mapped[int] = mapped_column(primary_key=True)
     html: Mapped[str] = mapped_column(Text)
+
+
+class JournalEmailOutbox(Base):
+    __tablename__ = "journal_email_outbox"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    journal_id: Mapped[int] = mapped_column(ForeignKey("editor_journals.id", ondelete="CASCADE"), index=True)
+    recipient: Mapped[str] = mapped_column(String(254))
+    template: Mapped[str] = mapped_column(String(80))
+    context: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(20), default="Pending", server_default="Pending")
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str] = mapped_column(String(200), default="", server_default="")
+
+
+class EditorApprovalEvent(Base):
+    __tablename__ = "editor_approval_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    editor_id: Mapped[int] = mapped_column(ForeignKey("editors.id", ondelete="CASCADE"), index=True)
+    admin_id: Mapped[int | None] = mapped_column(ForeignKey("editors.id", ondelete="SET NULL"), nullable=True)
+    action: Mapped[str] = mapped_column(String(24))
+    message: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+class AccountEmailOutbox(Base):
+    __tablename__ = "account_email_outbox"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    editor_id: Mapped[int] = mapped_column(ForeignKey("editors.id", ondelete="CASCADE"), index=True)
+    recipient: Mapped[str] = mapped_column(String(254))
+    template: Mapped[str] = mapped_column(String(80))
+    context: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(20), default="Pending", server_default="Pending")
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str] = mapped_column(String(200), default="", server_default="")
+
+
+class JournalAccount(Base):
+    __tablename__ = "journal_accounts"
+    user_id: Mapped[int] = mapped_column(ForeignKey("editors.id", ondelete="CASCADE"), primary_key=True)
+    journal_id: Mapped[int] = mapped_column(ForeignKey("editor_journals.id", ondelete="CASCADE"), index=True)
+
+class JournalAccountSession(Base):
+    __tablename__ = "journal_account_sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("editors.id", ondelete="CASCADE"), index=True)
+    journal_id: Mapped[int] = mapped_column(ForeignKey("editor_journals.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+class JournalPasswordReset(Base):
+    __tablename__ = "journal_password_resets"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("editors.id", ondelete="CASCADE"), index=True)
+    journal_id: Mapped[int] = mapped_column(ForeignKey("editor_journals.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

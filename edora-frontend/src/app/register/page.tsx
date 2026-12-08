@@ -1,3 +1,2 @@
-import Link from "next/link";
-import AuthCardHeader from "@/components/AuthCardHeader";
-export default function Page(){return <section className="form-panel auth-panel registration-choice"><AuthCardHeader/><h1>Create an account</h1><p>Choose how you would like to join JournalSetu.</p><div className="registration-choice-options"><Link href="/register/editor"><strong>Register as an editor</strong><span>Create and manage your journal and its articles.</span></Link><Link href="/register/reviewer"><strong>Register as a reviewer</strong><span>Share your expertise and review assigned articles.</span></Link></div><p>Already have an account? <Link className="textlink" href="/login">Log in</Link></p></section>;}
+import {redirect} from "next/navigation";
+export default function Page(){redirect("/register/editor");}
