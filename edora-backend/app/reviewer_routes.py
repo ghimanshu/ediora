@@ -78,7 +78,7 @@ def create_assignment(db, article, reviewer, editor, due_date):
     membership=db.get(JournalAccount,reviewer.id)
     if membership and membership.journal_id != article.journal_id: raise HTTPException(403,"Reviewer belongs to another journal")
     if article.status != "Submitted": raise HTTPException(409,"Only submitted articles can be assigned for review")
-    if not article.reviewer_manuscript or article.reviewer_manuscript_type not in {"docx","pdf"}: raise HTTPException(422,"Upload an anonymized manuscript before assigning a reviewer")
+    if not article.reviewer_manuscript or article.reviewer_manuscript_type not in {"docx","pdf"}: raise HTTPException(422,"Prepare a reviewer manuscript before assigning a reviewer")
     row=ReviewerAssignment(article_id=article.id,reviewer_id=reviewer.id,due_date=due_date)
     db.add(row); db.flush()
     journal=db.get(EditorJournal,article.journal_id)

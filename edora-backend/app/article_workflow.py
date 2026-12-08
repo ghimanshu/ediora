@@ -128,6 +128,7 @@ class Acceptance(BaseModel):
     apc_currency:str=Field(pattern=r"^[A-Z]{3}$")
     payment_instructions:str=Field(default="",max_length=3000)
     confirm:StrictBool
+    comments:str=Field(default="",max_length=5000)
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
 
 def acceptance_pdf(article,journal):
@@ -152,7 +153,7 @@ def accept_article(article_id:int,data:Acceptance,editor:Editor=Depends(editor_a
     if len(article.author_details)!=len(article.authors) or any(not a.get("email") for a in article.author_details): raise HTTPException(422,"Add a name and email for every author before accepting")
     article.payment_token_hash=None;article.payment_token_expires_at=None
     article.acceptance_letter=acceptance_pdf(article,journal)
-    event(article,"Accepted",editor.id,"Accepted; APC "+article.apc_currency+" "+article.apc_amount)
+    event(article,"Accepted",editor.id,"Accepted; APC "+article.apc_currency+" "+article.apc_amount+("; Final review: "+data.comments if data.comments else ""))
     queue_authors(db,article,journal,"article_accepted","accepted-"+str(len(article.workflow_history)),{"bank_ciphertext":account.bank_ciphertext if account else None,"bank_editor_id":journal.editor_id})
     notify(db,db.get(Editor,journal.editor_id),"Article accepted: "+article.title,"Acceptance letters and payment instructions are queued for all authors.",f"/dashboard/articles/{article.id}/edit")
     journal.updated_at=now();db.commit();return workflow_output(db,article)
@@ -249,20 +250,33 @@ def retry_author_emails(article_id:int,editor:Editor=Depends(editor_account),db:
     db.commit();return workflow_output(db,article)
 
 class ReviewerManuscriptInput(BaseModel):
-    anonymized_confirmed: StrictBool
-    file_type: Literal["docx","pdf"]
-    file_base64: str = Field(max_length=13981020)
+    anonymized_confirmed: StrictBool = False
+    use_original: StrictBool = False
+    file_type: Literal["docx","pdf"] | None = None
+    file_base64: str | None = Field(default=None,max_length=13981020)
     model_config=ConfigDict(extra="forbid")
 
 @router.patch("/editor/articles/{article_id}/reviewer-manuscript")
 def save_reviewer_manuscript(article_id:int,data:ReviewerManuscriptInput,editor:Editor=Depends(editor_account),db:Session=Depends(get_db)):
     journal,article=private_article(db,editor,article_id)
-    if not data.anonymized_confirmed: raise HTTPException(422,"Confirm that author-identifying information has been removed")
-    if data.file_type=="docx": content=validate_word(data.file_base64)
+    if article.status != "Submitted": raise HTTPException(409,"Review manuscript can only be prepared for a submitted article")
+    if data.use_original:
+        if data.file_type or data.file_base64: raise HTTPException(422,"Choose the original manuscript or upload a review copy, not both")
+        if article.word_content: content=article.word_content;file_type="docx"
+        elif article.pdf_content: content=article.pdf_content;file_type="pdf"
+        else: raise HTTPException(422,"The original manuscript is not available")
+        note="Editor selected the original manuscript for reviewers; author information may be visible"
     else:
-        try: content=base64.b64decode(data.file_base64,validate=True)
-        except (ValueError,binascii.Error): raise HTTPException(422,"Upload a valid PDF")
-        if len(content)>10485760 or not content.startswith(b"%PDF-") or b"%%EOF" not in content[-2048:]: raise HTTPException(422,"Upload a valid PDF up to 10 MB")
-    article.reviewer_manuscript=content;article.reviewer_manuscript_type=data.file_type
+        if not data.anonymized_confirmed: raise HTTPException(422,"Confirm that author-identifying information has been removed")
+        if not data.file_base64 or not data.file_type: raise HTTPException(422,"Upload a review manuscript")
+        file_type=data.file_type
+        if file_type=="docx": content=validate_word(data.file_base64)
+        else:
+            try: content=base64.b64decode(data.file_base64,validate=True)
+            except (ValueError,binascii.Error): raise HTTPException(422,"Upload a valid PDF")
+            if len(content)>10485760 or not content.startswith(b"%PDF-") or b"%%EOF" not in content[-2048:]: raise HTTPException(422,"Upload a valid PDF up to 10 MB")
+        note="Editor uploaded a manuscript prepared for reviewers"
+    article.reviewer_manuscript=content;article.reviewer_manuscript_type=file_type
+    article.workflow_history=[*(article.workflow_history or []),{"at":now().isoformat(),"status":article.status,"actor":editor.id,"note":note}]
     journal.updated_at=now();db.commit()
     return workflow_output(db,article)
