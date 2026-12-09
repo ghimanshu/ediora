@@ -1,4 +1,4 @@
-"""Editorial identity, lifetime lock and generated Editor Board pages."""
+"""Journal-level publication lock and generated Editor Board pages."""
 from html import escape
 import json
 from pathlib import Path
@@ -12,16 +12,24 @@ BOARD_SLUGS={"editorial-team","editorialteam","editor-board","editorial-board"}
 def is_board_page(slug,title=""):
     return slug in BOARD_SLUGS or title.strip().casefold() in {"editorial team","editor board","editorial board"}
 
-def identity(info):
+def journal_level(info):
     from app.journal_schemas import JournalInfo
-    data=JournalInfo.model_validate(info or {}).model_dump()
-    return {"journal_level":data["journal_level"],"editorial_board":data["editorial_board"]}
+    return JournalInfo.model_validate(info or {}).journal_level
 
-def protect_editorial_identity(journal,data):
-    if journal.editorial_locked_at and identity(journal.journal_info)!=identity(data):
-        raise HTTPException(409,"Journal level and editor board are permanently locked after first publication. Unpublishing does not unlock them.")
+def protect_journal_level(journal,data):
+    if journal.editorial_locked_at and journal_level(journal.journal_info)!=journal_level(data):
+        raise HTTPException(409,"Journal level cannot be changed after first publication.")
 
-def lock_editorial_identity(journal):
+def protect_existing_board_members(journal,members):
+    if not journal.editorial_locked_at: return
+    from app.journal_schemas import EditorialBoardMember
+    saved=(journal.journal_info or {}).get("editorial_board",[])
+    saved_members=[EditorialBoardMember.model_validate(member).model_dump() for member in saved]
+    proposed_members=[member.model_dump() for member in members]
+    if proposed_members[:len(saved_members)]!=saved_members:
+        raise HTTPException(409,"Existing editorial board members cannot be edited, removed, or reordered after first publication. New members may only be added at the end.")
+
+def lock_journal_level(journal):
     if journal.editorial_locked_at is None: journal.editorial_locked_at=now()
 
 BOARD_CATEGORIES=[("Editor-in-Chief","Editor-in-Chief"),("Managing Editor","Managing Editors"),("Associate Editor","Associate Editors"),("Editorial Board Member","Editorial Board Members")]

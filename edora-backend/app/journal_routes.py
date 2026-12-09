@@ -1,4 +1,4 @@
-from app.editor_board import is_board_page,board_html,ensure_board_page,protect_editorial_identity,lock_editorial_identity
+from app.editor_board import is_board_page,board_html,ensure_board_page,protect_journal_level,protect_existing_board_members,lock_journal_level
 from app.journal_menu import menu_order, system_pages
 from copy import deepcopy
 import re
@@ -214,7 +214,7 @@ def update_journal_status(data: JournalStatusUpdate, editor: Editor = Depends(ed
     from app.doi_service import protect_related_publication
     protect_related_publication(db,journal.id)
     if data.status=="Published":
-        require_publishable_journal(journal);ensure_board_page(db,journal);lock_editorial_identity(journal)
+        require_publishable_journal(journal);ensure_board_page(db,journal);lock_journal_level(journal)
     journal.status = data.status
     journal.updated_at = now()
     db.commit()
@@ -223,7 +223,8 @@ def update_journal_status(data: JournalStatusUpdate, editor: Editor = Depends(ed
 @router.patch("/journal/info", response_model=JournalOutput)
 def update_journal_info(data: JournalInfo, editor: Editor = Depends(editor_account), db: DBSession = Depends(get_db), journal_id: int = Query(gt=0)):
     journal = own_journal(db, editor.id, journal_id)
-    protect_editorial_identity(journal,data.model_dump())
+    protect_journal_level(journal,data.model_dump())
+    protect_existing_board_members(journal,data.editorial_board)
     if journal.status=="Published": require_publishable_journal(journal,data.model_dump())
     identity=journal_identity(journal)
     old_emails={str(member.get("official_email") or member.get("email") or "").strip().lower() for member in (journal.journal_info or {}).get("editorial_board",[])}
@@ -244,7 +245,7 @@ def update_journal_info(data: JournalInfo, editor: Editor = Depends(editor_accou
         if address and address not in queued:
             db.add(JournalEmailOutbox(journal_id=journal.id,recipient=address,template="editorial_member_welcome",context={"member_name":member.name,"member_role":member.role,"journal_name":journal.name,"journal_description":journal_identity(journal)["description"],"editor_email":owner.email}))
             queued.add(address)
-    if journal.status=="Published": lock_editorial_identity(journal)
+    if journal.status=="Published": lock_journal_level(journal)
     journal.updated_at = now()
     db.commit()
     return journal_output(db, journal)

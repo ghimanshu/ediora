@@ -1,6 +1,6 @@
 # Email templates
 
-All application emails are defined in this folder. Edit these files to change the emails people receive. The backend API and DOI worker both use them.
+Email formats are provided by JSON files in this folder and database-backed journal templates. Edit JSON files for file-based messages; journal templates can be edited in the admin or journal email settings. New database-backed templates are seeded by migrations and copied to each journal.
 
 ## Editing
 
@@ -25,10 +25,11 @@ Values supplied by users are escaped automatically in HTML. Do not put placehold
 | `legacy_doi.json` | `${body}`, `${subject}` |
 | `manuscript_submission.json` | `${abstract}`, `${article_title}`, `${authors}`, `${how_to_cite}`, `${journal_name}`, `${submission_id}`, `${submitter_email}`, `${submitter_name}` |
 | `verification.json` | `${verification_minutes}`, `${verification_url}` |
+| `journal_published` (database template) | `${journal_name}`, `${member_name}`, `${member_role}`, `${page_count}`, `${publication_details}`, `${version}` |
 
 Every template and the layout also supports `${app_name}`, `${frontend_url}`, and `${year}`. The layout additionally receives `${subject}` (rendered email subject) and `${content}` (rendered HTML). Manuscript authors are a comma-separated string; PDFs remain attached with the visitor's email as Reply-To. DOI URLs and verification URLs are provided by the application; do not replace them with a fixed article or account URL.
 
-`legacy_doi.json` formats pre-existing queued messages whose structured placeholders were not saved. New DOI queue entries retain template identity/context and are rendered when actually delivered, so pending emails use the latest files. The stored outbox subject/body remains an event snapshot. Editor DOI emails remain restricted to production DOI registration; changing a subject does not change this rule. Sandbox and processing messages remain admin-only. Deployment completion currently creates an in-app notification only, so there is no deployment-completion email template.
+`legacy_doi.json` formats pre-existing queued messages whose structured placeholders were not saved. New DOI queue entries retain template identity/context and are rendered when actually delivered, so pending emails use the latest files. The stored outbox subject/body remains an event snapshot. Editor DOI emails remain restricted to production DOI registration; changing a subject does not change this rule. Sandbox and processing messages remain admin-only. When an administrator confirms a deployment as complete, the journal email outbox queues a `journal_published` message for each unique editorial-board email address; repeated confirmations do not queue duplicates.
 
 ## Applying changes
 

@@ -13,7 +13,7 @@ from alembic.config import Config
 from alembic import command
 from app.main import app
 from app.database import SessionLocal
-from app.models import ArticleWorkflowEmail, EditorAccountSettings, JournalAnnouncement, DoiActivity, DoiEmailOutbox, ArticleDoiRequest, Editor, Verification, Session, Contact, WebsiteTemplateSelection, WebPage, EditorJournal, EditorJournalPage, JournalDeployment, Notification, JournalIssue, JournalVolume, JournalArticle, ManuscriptSubmission, SubmissionCaptcha
+from app.models import ArticleWorkflowEmail, EditorAccountSettings, JournalAnnouncement, DoiActivity, DoiEmailOutbox, ArticleDoiRequest, Editor, Verification, Session, Contact, WebsiteTemplateSelection, WebPage, EditorJournal, EditorJournalPage, JournalDeployment, JournalEmailOutbox, Notification, JournalIssue, JournalVolume, JournalArticle, ManuscriptSubmission, SubmissionCaptcha
 from app import routes
 from app.security import digest
 
@@ -26,7 +26,7 @@ def setup(monkeypatch):
     assert bound.get_backend_name()=="sqlite" and Path(bound.database).resolve()==TEST_DATABASE_PATH.resolve(), "Refusing cleanup outside the isolated test database"
     command.upgrade(Config('alembic.ini'), 'head')
     with SessionLocal() as db:
-        for model in (ArticleWorkflowEmail, EditorAccountSettings, JournalAnnouncement, DoiActivity, DoiEmailOutbox, ArticleDoiRequest, Notification, JournalDeployment, SubmissionCaptcha, ManuscriptSubmission, JournalArticle, JournalIssue, JournalVolume, EditorJournalPage, EditorJournal, WebPage, WebsiteTemplateSelection, Session, Verification, Contact, Editor):
+        for model in (ArticleWorkflowEmail, EditorAccountSettings, JournalAnnouncement, DoiActivity, DoiEmailOutbox, JournalEmailOutbox, ArticleDoiRequest, Notification, JournalDeployment, SubmissionCaptcha, ManuscriptSubmission, JournalArticle, JournalIssue, JournalVolume, EditorJournalPage, EditorJournal, WebPage, WebsiteTemplateSelection, Session, Verification, Contact, Editor):
             db.execute(delete(model))
         db.commit()
     messages = []
@@ -1195,6 +1195,11 @@ def test_deployment_versions_require_publication_and_preserve_immutable_preview(
     completed=client.patch(status_url,headers=admin,json={"status":"Deployed","live_url":"https://journal.example.com"})
     assert completed.status_code==200,completed.text
     assert completed.json()['status']=='Deployed' and completed.json()['deployed_at']
+    with SessionLocal() as db:
+        publication_emails=db.scalars(select(JournalEmailOutbox).where(JournalEmailOutbox.journal_id==journal['id'],JournalEmailOutbox.template=='journal_published')).all()
+        assert {email.recipient for email in publication_emails}=={'chief@example.com','editor2@example.com'}
+        assert all(email.context['version']==1 for email in publication_emails)
+        assert all(email.context['publication_details']=='Live website: https://journal.example.com' for email in publication_emails)
     inbox=client.get('/api/v1/notifications',headers=headers).json()['items']
     notices=[item for item in inbox if item['subject'].startswith('Journal deployed:')]
     assert len(notices)==1 and not notices[0]['is_read']
@@ -1202,6 +1207,8 @@ def test_deployment_versions_require_publication_and_preserve_immutable_preview(
     duplicate=client.patch(status_url,headers=admin,json={"status":"Deployed"})
     assert duplicate.json()['deployed_at']==completed.json()['deployed_at']
     assert duplicate.json()['live_url']=='https://journal.example.com'
+    with SessionLocal() as db:
+        assert len(db.scalars(select(JournalEmailOutbox).where(JournalEmailOutbox.journal_id==journal['id'],JournalEmailOutbox.template=='journal_published')).all())==2
     assert len([n for n in client.get('/api/v1/notifications',headers=headers).json()['items'] if n['subject'].startswith('Journal deployed:')])==1
     assert client.get(url,headers=headers).json()[1]['status']=='Deployed'
     assert client.get(url,headers=headers).json()[0]['status']=='Requested'
