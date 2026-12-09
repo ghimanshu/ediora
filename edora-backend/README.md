@@ -86,6 +86,10 @@ alembic upgrade head
 ```
 `alembic downgrade -1` reverses one revision and can destroy data; use only deliberately on disposable development data. No automatic `create_all()` runs in the app: migrations own the schema. To execute commands inside Docker, prefix them with `docker compose exec api`.
 
+Undo the migration
+`docker compose exec api alembic current
+`docker compose exec api alembic downgrade 0048
+
 Tables: `editors`, `verifications`, `sessions`, `contacts`. Passwords use Argon2 hashes. Session and verification tokens use SHA-256 hashes in the database; raw tokens are issued only to the authenticated caller or email recipient. Verification links are single-use and expire. Resending invalidates previous links. Email addresses are normalized to lowercase and enforced unique by PostgreSQL.
 
 ## API endpoints
