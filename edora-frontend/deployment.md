@@ -4,6 +4,9 @@ This repository includes everything needed to run the frontend, backend API, Pos
 
 The instructions below target **Ubuntu 24.04 on a Hostinger VPS**, with Docker Engine, the Docker Compose plugin, Git and PowerShell 7 installed. Hostinger's browser terminal normally opens a Linux shell, not PowerShell; install [PowerShell for Ubuntu](https://learn.microsoft.com/en-us/powershell/scripting/install/install-ubuntu) and run `pwsh` before using the PowerShell commands at the end. Install Docker and its Compose plugin using the [official Docker Ubuntu instructions](https://docs.docker.com/engine/install/ubuntu/). Use an account permitted to run Docker commands, or start PowerShell with `sudo pwsh`; Docker access grants administrative privileges on the VPS.
 
+## connect to host
+ssh root@200.97.179.5
+
 ## Before deployment
 
 1. In Hostinger hPanel, obtain the VPS public IPv4 address. Point your domain's A record to that address. Remove an incorrect AAAA record or point it to the VPS's configured IPv6 address.
@@ -38,6 +41,7 @@ To deploy a later version, pull the updated repository and recreate the containe
 
 ```powershell
 Set-Location /path/to/ediora
+cd ediora
 git pull --ff-only origin prod
 docker build -t gbless-academy-journal:latest ./priyanka_gbless
 docker rm -f gbless-academy-journal
