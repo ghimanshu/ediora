@@ -22,6 +22,28 @@ Open your configured `https://` domain, verify that the certificate is valid, si
 
 Back up PostgreSQL regularly to protected storage outside the VPS, together with a separate secure backup of `.env.production`; test restores on a separate database. Before updating, review migrations and back up the database. The application applies migrations automatically on API startup. To update, pull the intended `prod` revision and rerun `deploy.ps1`; it rebuilds the services and preserves the configuration and database.
 
+## Deploy the Gbless Academy journal landing page
+
+The static landing page and its Dockerfile are in the repository-root `priyanka_gbless` folder, separate from the frontend application. The following commands build it as an Nginx container and publish it on host port **8081**, leaving the main site's ports unchanged. Run them from the repository root on the VPS:
+
+```powershell
+Set-Location /path/to/ediora
+docker build -t gbless-academy-journal:latest ./priyanka_gbless
+docker run -d --name gbless-academy-journal --restart unless-stopped -p 8081:80 gbless-academy-journal:latest
+```
+
+Allow inbound TCP port **8081** in the VPS firewall to make the page publicly reachable. It will be available at `http://<VPS-IP>:8081/`. To serve it over HTTPS or through a domain, configure a reverse proxy separately.
+
+To deploy a later version, pull the updated repository and recreate the container:
+
+```powershell
+Set-Location /path/to/ediora
+git pull --ff-only origin prod
+docker build -t gbless-academy-journal:latest ./priyanka_gbless
+docker rm -f gbless-academy-journal
+docker run -d --name gbless-academy-journal --restart unless-stopped -p 8081:80 gbless-academy-journal:latest
+```
+
 ## Commands to run in the VPS PowerShell terminal
 
 Start from a directory where you want the checkout. Replace the repository URL if you use a different remote. The clone needs the latest `prod` branch containing these files.
