@@ -850,7 +850,7 @@ body:has(.auth-main)>footer{padding:10px 5%;flex-shrink:0}
 .account-tabs{display:flex;gap:8px;border-bottom:1px solid var(--border,#dce5e0);padding-bottom:16px;margin-bottom:22px}.account-tabs button{margin:0}.editor-profile-panel input[readonly]{background:#f3f6f4;color:#61746c;cursor:default}.journal-logo{display:block;max-width:240px;max-height:100px;width:auto;height:auto;object-fit:contain;margin-bottom:12px}.journal-logo-settings{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:0 0 20px;margin-bottom:20px;border-bottom:1px solid #dce5e0}.journal-logo-settings h3{margin:0 0 8px}
 
 /* JournalSetu brand and public landing page shell. */
-.journalsetu-brand{font-size:1.9rem;letter-spacing:-1.1px;white-space:nowrap}.journalsetu-brand span{font:600 .5rem/1.5 ui-sans-serif,system-ui,sans-serif;letter-spacing:2.3px;margin-top:7px}.journalsetu-home-main{max-width:1200px;padding:32px 38px 58px}.journalsetu-brand:hover{text-decoration:none}@media(max-width:760px){.journalsetu-home-main{padding:28px 22px 40px}.journalsetu-brand{font-size:1.7rem}}
+.journalsetu-brand{font-size:1.9rem;letter-spacing:-1.1px;white-space:nowrap}.journalsetu-brand span{font:600 .5rem/1.5 ui-sans-serif,system-ui,sans-serif;letter-spacing:2.3px;margin-top:7px}.journalsetu-home-main{max-width:1200px;padding:32px 38px 58px}.journalsetu-pricing-main{max-width:1500px;padding:16px 38px 40px}.journalsetu-brand:hover{text-decoration:none}@media(max-width:760px){.journalsetu-home-main{padding:28px 22px 40px}.journalsetu-pricing-main{padding:24px 20px 36px}.journalsetu-brand{font-size:1.7rem}}
 
 @media(max-width:760px){.portal-header{padding:20px 22px;gap:20px}.portal-header nav{gap:12px;font-size:14px;max-width:100%}.portal-header .button{margin-left:0}}
 
