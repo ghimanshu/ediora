@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f0e7">
+    <meta name="description" content="Discover the upcoming journal from Gbless Academy: a space for ideas, learning, and the stories that inspire us.">
+    <title>The Gbless Journal | Gbless Academy</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #1d3029;
+        --muted: #58675e;
+        --paper: #f5f0e7;
+        --green: #315a46;
+        --lime: #d6e58e;
+        --line: rgba(29, 48, 41, 0.18);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: "Segoe UI", Arial, sans-serif;
+      }
+
+      a {
+        color: inherit;
+      }
+
+      .page {
+        width: min(1120px, calc(100% - 48px));
+        margin: 0 auto;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 28px 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .brand {
+        font-size: 0.85rem;
+        font-weight: 750;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      .issue-label {
+        color: var(--muted);
+        font-size: 0.8rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .hero {
+        display: grid;
+        grid-template-columns: 1.1fr 0.9fr;
+        align-items: center;
+        gap: 48px;
+        padding: 92px 0 84px;
+      }
+
+      .eyebrow {
+        margin: 0 0 18px;
+        color: var(--green);
+        font-size: 0.78rem;
+        font-weight: 750;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        max-width: 650px;
+        margin: 0;
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: clamp(3.4rem, 8vw, 6.8rem);
+        font-weight: 500;
+        letter-spacing: -0.07em;
+        line-height: 0.95;
+      }
+
+      h1 span {
+        color: var(--green);
+        font-style: italic;
+      }
+
+      .intro {
+        max-width: 470px;
+        margin: 26px 0 0;
+        color: var(--muted);
+        font-size: 1.1rem;
+        line-height: 1.75;
+      }
+
+      .cover {
+        position: relative;
+        display: flex;
+        min-height: 390px;
+        overflow: hidden;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 30px;
+        background: var(--green);
+        color: #fffdf6;
+      }
+
+      .cover::before,
+      .cover::after {
+        position: absolute;
+        right: -60px;
+        bottom: -155px;
+        width: 360px;
+        height: 360px;
+        border: 1px solid rgba(255, 253, 246, 0.35);
+        border-radius: 50%;
+        content: "";
+      }
+
+      .cover::after {
+        right: 24px;
+        bottom: -95px;
+        width: 240px;
+        height: 240px;
+      }
+
+      .cover-kicker,
+      .cover-title,
+      .cover-note {
+        position: relative;
+        z-index: 1;
+      }
+
+      .cover-kicker,
+      .cover-note {
+        margin: 0;
+        color: rgba(255, 253, 246, 0.78);
+        font-size: 0.74rem;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      .cover-title {
+        max-width: 300px;
+        margin: auto 0;
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: clamp(2.7rem, 5vw, 4.2rem);
+        font-weight: 500;
+        letter-spacing: -0.06em;
+        line-height: 0.98;
+      }
+
+      .cover-title span {
+        color: var(--lime);
+        font-style: italic;
+      }
+
+      .coming-soon {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 20px 0;
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .coming-soon strong {
+        color: var(--green);
+        font-size: 0.76rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .coming-soon p {
+        margin: 0;
+        color: var(--muted);
+        line-height: 1.6;
+      }
+
+      .themes {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 28px;
+        padding: 34px 0 72px;
+      }
+
+      .theme {
+        padding-top: 18px;
+        border-top: 2px solid var(--green);
+      }
+
+      .theme h2 {
+        margin: 0 0 10px;
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 1.5rem;
+        font-weight: 500;
+      }
+
+      .theme p {
+        margin: 0;
+        color: var(--muted);
+        line-height: 1.7;
+      }
+
+      footer {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        padding: 22px 0 30px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 0.82rem;
+      }
+
+      @media (max-width: 720px) {
+        .hero {
+          grid-template-columns: 1fr;
+          gap: 36px;
+          padding: 64px 0;
+        }
+
+        .cover {
+          min-height: 320px;
+        }
+
+        .themes {
+          grid-template-columns: 1fr;
+          gap: 24px;
+          padding-bottom: 48px;
+        }
+      }
+
+      @media (max-width: 440px) {
+        .page {
+          width: min(100% - 32px, 1120px);
+        }
+
+        .topbar {
+          align-items: flex-start;
+          flex-direction: column;
+          gap: 8px;
+        }
+
+        footer {
+          flex-direction: column;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <div class="brand">Gbless Academy</div>
+        <div class="issue-label">A journal for curious minds</div>
+      </header>
+
+      <main>
+        <section class="hero" aria-labelledby="page-title">
+          <div>
+            <p class="eyebrow">From Gbless Academy</p>
+            <h1 id="page-title">Ideas that help us <span>grow.</span></h1>
+            <p class="intro">
+              A new journal is taking shape: a thoughtful collection of
+              perspectives, discoveries, and stories from the Gbless Academy
+              community.
+            </p>
+          </div>
+          <div class="cover" aria-label="The Gbless Journal, first issue coming soon">
+            <p class="cover-kicker">Gbless Academy presents</p>
+            <p class="cover-title">The Gbless <span>Journal</span></p>
+            <p class="cover-note">Learning · Ideas · Community</p>
+          </div>
+        </section>
+
+        <section class="coming-soon" aria-label="Launch announcement">
+          <strong>Coming soon</strong>
+          <p>Our first issue is on its way. Stay curious — we look forward to sharing it with you.</p>
+        </section>
+
+        <section class="themes" aria-label="Journal themes">
+          <article class="theme">
+            <h2>Learning</h2>
+            <p>Fresh perspectives and practical reflections for a lifelong journey of discovery.</p>
+          </article>
+          <article class="theme">
+            <h2>Ideas</h2>
+            <p>Creative thinking, thoughtful questions, and possibilities worth exploring.</p>
+          </article>
+          <article class="theme">
+            <h2>Community</h2>
+            <p>Stories and voices that bring people together through shared experience.</p>
+          </article>
+        </section>
+      </main>
+
+      <footer>
+        <span>Gbless Academy</span>
+        <span>A journal for learning, ideas, and community.</span>
+      </footer>
+    </div>
+  </body>
+</html>

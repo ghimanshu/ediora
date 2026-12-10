@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session as DBSession
 from app.database import get_db
-from app.models import JournalVolume, JournalDeployment, EditorJournal, EditorJournalPage, Editor, JournalIssue, JournalArticle, now
+from app.models import JournalVolume, JournalDeployment, EditorJournal, EditorJournalPage, Editor, JournalIssue, JournalArticle, JournalEmailOutbox, now
 from app.journal_routes import own_journal, editor_account, journal_output
 from app.routes import current_admin
 from app import routes
@@ -110,8 +110,8 @@ def request_deployment(data:Confirmation,background_tasks:BackgroundTasks,journa
     if journal.status!="Published": raise HTTPException(409,"Publish the journal before requesting deployment")
     from app.journal_schemas import require_publishable_journal
     require_publishable_journal(journal)
-    from app.editor_board import lock_editorial_identity,ensure_board_page
-    lock_editorial_identity(journal);ensure_board_page(db,journal);db.flush()
+    from app.editor_board import lock_journal_level,ensure_board_page
+    lock_journal_level(journal);ensure_board_page(db,journal);db.flush()
     # Compare the displayed revision after locking the journal; never snapshot unseen edits.
     if journal.updated_at.replace(tzinfo=None)!=data.expected_updated_at.astimezone(timezone.utc).replace(tzinfo=None):
         raise HTTPException(409,"Journal changed; refresh and confirm the latest version")
@@ -184,5 +184,18 @@ def mark_deployed(deployment_id:int,data:DeploymentStatusUpdate,admin:Editor=Dep
     body=f"Your journal {journal.name} V{row.version} is deployed and live."
     if row.live_url: body+=" Website: "+row.live_url
     notify(db,editor,f"Journal deployed: {journal.name} V{row.version}",body,f"/dashboard/journal/{journal.id}")
+    identity=journal_identity(journal)
+    queued=set()
+    for member in (journal.journal_info or {}).get("editorial_board",[]):
+        recipient=str(member.get("official_email") or member.get("email") or "").strip().lower()
+        if not recipient or recipient in queued: continue
+        queued.add(recipient)
+        name=(str(member.get("first_name") or "")+" "+str(member.get("last_name") or "")).strip() or member.get("name","")
+        db.add(JournalEmailOutbox(journal_id=journal.id,recipient=recipient,template="journal_published",context={
+            "member_name":name,"member_role":member.get("role","Editorial Board Member"),
+            "journal_name":journal.name,"journal_description":identity["description"],
+            "version":row.version,"page_count":row.page_count,
+            "publication_details":f"Live website: {row.live_url}" if row.live_url else "The administrator did not provide a live website URL.",
+        }))
     db.commit()
     return summary(row)

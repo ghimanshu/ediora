@@ -61,7 +61,7 @@ class Reset(Captcha):
     def password_valid(cls,v):
         if not any('a'<=c.lower()<='z' for c in v) or not any('0'<=c<='9' for c in v): raise ValueError('Use at least one letter and one number')
         return v
-class ArticleInput(BaseModel):
+class ArticleInput(Captcha):
     title:str=Field(min_length=1,max_length=300)
     abstract:str=Field(min_length=1,max_length=10000)
     keywords:list[str]=Field(min_length=5,max_length=30)
@@ -180,7 +180,7 @@ def articles(editor_code:str,journal_slug:str,user:Editor=Depends(authenticated)
 @router.post('/articles',status_code=201)
 def new_article(data:ArticleInput,editor_code:str,journal_slug:str,user:Editor=Depends(authenticated),db:Session=Depends(get_db)):
     if user.role!='author': raise HTTPException(403,'Author account required')
-    journal,editor=published_journal(db,editor_code,journal_slug);word=validate_word(data.word_base64)
+    journal,editor=published_journal(db,editor_code,journal_slug);consume(db,journal,data);word=validate_word(data.word_base64)
     if db.scalar(select(func.count()).select_from(JournalArticle).where(JournalArticle.author_account_id==user.id,JournalArticle.created_at>now()-timedelta(hours=1)))>=5: raise HTTPException(429,'Submission limit reached. Try again later.')
     volume=active_volume(db,journal);today=now().date();issue=automatic_issue(db,journal,volume,today)
     name=user.first_name;contact={'name':name,'email':user.email,'affiliation':'','phone':user.phone}

@@ -24,7 +24,7 @@ def test_international_countries_are_real_and_distinct(client,prepared):
     assert client.patch(status,headers=editor,json={'status':'Published'}).status_code==200
 
 
-def test_editorial_identity_locks_permanently_but_other_info_remains_editable(client,prepared):
+def test_journal_level_and_existing_board_members_stay_locked_after_publication(client,prepared):
     editor,admin,*_=prepared
     journal=new_draft(client,editor);info=f'/api/v1/editor/journal/info?journal_id={journal["id"]}';status=f'/api/v1/editor/journal/status?journal_id={journal["id"]}'
     saved=client.patch(info,headers=editor,json=PUBLISHING_INFO).json()
@@ -32,16 +32,33 @@ def test_editorial_identity_locks_permanently_but_other_info_remains_editable(cl
     published=client.patch(status,headers=editor,json={'status':'Published'}).json()
     assert published['editorial_locked_at']
     data=published['journal_info']
-    for field in ['first_name','last_name','official_email','institution','country','role','phone']:
-        changed=deepcopy(data)
-        changed['editorial_board'][0][field]={'official_email':'other@example.com','country':'US','role':'Managing Editor'}.get(field,'Changed')
-        response=client.patch(info,headers=editor,json=changed)
-        assert response.status_code==409,(field,response.text)
+    original=deepcopy(data['editorial_board'])
+    changed=deepcopy(data);changed['editorial_board'][0]['first_name']='Changed'
+    assert client.patch(info,headers=editor,json=changed).status_code==409
+    removed=deepcopy(data);removed['editorial_board'].pop()
+    assert client.patch(info,headers=editor,json=removed).status_code==409
+    reordered=deepcopy(data);reordered['editorial_board'].reverse()
+    assert client.patch(info,headers=editor,json=reordered).status_code==409
     assert client.patch(info,headers=editor,json={**data,'journal_level':'National'}).status_code==409
+    added=deepcopy(data)
+    added['editorial_board'].append({'role':'Editorial Board Member','first_name':'New','last_name':'Member','official_email':'new@example.com','institution':'New University','country':'US','phone':''})
+    response=client.patch(info,headers=editor,json=added)
+    assert response.status_code==200,response.text
+    data=response.json()['journal_info']
+    assert len(data['editorial_board'])==3
+    assert data['editorial_board'][:2]==original
+    board_page=next(page for page in response.json()['pages'] if page['slug']=='editor-board')
+    assert 'New Member' in board_page['content_html']
+    removed=deepcopy(data)
+    removed['editorial_board'].pop()
+    assert client.patch(info,headers=editor,json=removed).status_code==409
     updated=client.patch(info,headers=editor,json={**data,'frequency':'Monthly'})
     assert updated.status_code==200,updated.text
     assert client.patch(status,headers=editor,json={'status':'NotPublished'}).status_code==200
-    assert client.patch(info,headers=editor,json={**data,'editorial_board':data['editorial_board'][:1]}).status_code==409
+    changed_after_unpublish=deepcopy(data)
+    changed_after_unpublish['editorial_board'][0]['first_name']='Updated'
+    response=client.patch(info,headers=editor,json=changed_after_unpublish)
+    assert response.status_code==409,response.text
     assert client.patch(f'/api/v1/admin/editor-journals/{journal["id"]}/status',headers=admin,json={'status':'Published'}).status_code==200
     final=client.get(f'/api/v1/editor/journal?journal_id={journal["id"]}',headers=editor).json()
     assert final['editorial_locked_at']==published['editorial_locked_at']

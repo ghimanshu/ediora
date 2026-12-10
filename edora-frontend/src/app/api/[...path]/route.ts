@@ -1,4 +1,4 @@
-import { SESSION_COOKIE, LEGACY_SESSION_COOKIE } from "../../../lib/auth-cookie";
+﻿import { SESSION_COOKIE, LEGACY_SESSION_COOKIE } from "../../../lib/auth-cookie";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -13,7 +13,7 @@ const allowed: Record<string, string> = {
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const path = (await context.params).path.join("/");
   const versionFile = /^admin\/deployments\/[1-9]\d*\/site\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+$/.test(path);
-  const methods = path === "admin/editor-approvals" ? ["GET"]
+  const methods = path === "pdf-templates" ? ["GET"] : path === "admin/pdf-templates" ? ["POST"] : /^admin\/pdf-templates\/[1-9]\d*$/.test(path) ? ["PATCH", "DELETE"] : /^(?:editor|admin)\/articles\/[1-9]\d*\/generate-pdf$/.test(path) ? ["POST"] : path === "admin/editor-approvals" ? ["GET"]
     : /^admin\/editor-approvals\/[1-9]\d*\/decision$/.test(path) ? ["POST"]
     : /^(?:editor|admin)\/email-templates$/.test(path) ? ["GET"]
     : /^(?:editor|admin)\/email-templates\/[a-z][a-z0-9_]*$/.test(path) ? ["PATCH"]
@@ -103,7 +103,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       }
     }
     const body = request.method === "GET" ? undefined : await request.text();
-    const maxBodyBytes = (path === "editor/articles/submit" || /^(?:editor|admin)\/articles\/[1-9]\d*\/(?:manuscript|reviewer-manuscript)$/.test(path)) ? 15000000 : (path === "editor/journal/logo" || /^admin\/editor-journals\/[1-9]\d*\/logo$/.test(path)) ? 2800100 : /^(?:editor|admin)\/articles(?:\/[1-9]\d*)?$/.test(path) ? 15000000 : path === "editor/journal" && request.method === "POST" ? 6500000 : /^(?:admin\/pages(?:\/[1-9]\d*)?|editor\/journal\/pages(?:\/[1-9]\d*)?|admin\/editor-journals\/[1-9]\d*\/pages(?:\/[1-9]\d*)?)$/.test(path) ? 650000 : 20000;
+    const maxBodyBytes = /^admin\/pdf-templates(?:\/[1-9]\d*)?$/.test(path) ? 120000 : (path === "editor/articles/submit" || /^(?:editor|admin)\/articles\/[1-9]\d*\/(?:manuscript|reviewer-manuscript)$/.test(path)) ? 15000000 : (path === "editor/journal/logo" || /^admin\/editor-journals\/[1-9]\d*\/logo$/.test(path)) ? 2800100 : /^(?:editor|admin)\/articles(?:\/[1-9]\d*)?$/.test(path) ? 15000000 : path === "editor/journal" && request.method === "POST" ? 6500000 : /^(?:admin\/pages(?:\/[1-9]\d*)?|editor\/journal\/pages(?:\/[1-9]\d*)?|admin\/editor-journals\/[1-9]\d*\/pages(?:\/[1-9]\d*)?)$/.test(path) ? 650000 : 20000;
     if (body && Buffer.byteLength(body, "utf8") > maxBodyBytes) return NextResponse.json({ detail: "Request too large" }, { status: 413 });
     const upstream = await fetch(`${backend}/api/v1/${path}${request.nextUrl.search}`, {
       method: request.method, headers, body, cache: "no-store", signal: AbortSignal.timeout(20000),
@@ -170,3 +170,5 @@ export const POST = proxy;
 
 export const PATCH = proxy;
 export const DELETE = proxy;
+
+

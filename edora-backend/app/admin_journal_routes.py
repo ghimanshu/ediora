@@ -122,8 +122,8 @@ def update_admin_journal_status(journal_id:int,data:AdminJournalStatusUpdate,adm
     protect_related_publication(db,journal.id)
     from app.journal_schemas import require_publishable_journal
     if data.status=="Published":
-        from app.editor_board import ensure_board_page,lock_editorial_identity
-        require_publishable_journal(journal);ensure_board_page(db,journal);lock_editorial_identity(journal)
+        from app.editor_board import ensure_board_page,lock_journal_level
+        require_publishable_journal(journal);ensure_board_page(db,journal);lock_journal_level(journal)
     journal.status=data.status
     invalidate_preparations(db,list(db.scalars(select(JournalIssue.id).where(JournalIssue.journal_id==journal.id))))
     journal.updated_at=now();db.commit()
