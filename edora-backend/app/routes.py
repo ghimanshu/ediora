@@ -53,7 +53,7 @@ def registration_captcha(db: DBSession = Depends(get_db)):
     answer_hash = hashlib.sha256((token + answer).encode()).hexdigest()
     db.add(RegistrationCaptcha(id=token, answer_hash=answer_hash, expires_at=now() + timedelta(minutes=10)))
     db.commit()
-    image = Image.new("RGB", (190, 55), "#66a37e")
+    image = Image.new("RGB", (190, 55), "#85e8ad")
     draw = ImageDraw.Draw(image)
     for _ in range(6):
         draw.line((0, secrets.randbelow(55), 190, secrets.randbelow(55)), fill="#09341cd5", width=1)
