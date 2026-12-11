@@ -36,9 +36,9 @@ type PlanFeatureGroup = {
 };
 
 const plans: Plan[] = [
-  { id: "starter", name: "Starter", price: 9999, bestFor: "Starting a journal", highlights: ["1 journal", "11 standard pages", "50 articles per year", "2 editorial team members", "5 GB storage", "JournalSetu subdomain"] },
-  { id: "standard", name: "Standard", price: 19999, bestFor: "Planning Few Journals", highlights: ["5 journals", "11 standard + 5 custom pages", "100 articles per year", "10 editorial team members", "15 GB storage", "Editable pages"] },
-  { id: "premium", name: "Premium", price: 39999, bestFor: "Managing multiple journals", highlights: ["Unlimited journals", "11 standard + unlimited custom pages", "500 articles per year", "Unlimited editorial team members", "50 GB storage", "Publisher branding"] },
+  { id: "starter", name: "Starter", price: 9999, bestFor: "Starting a journal", highlights: ["1 journal","Mobile friendly Website", "11 standard pages", "50 articles per year", "2 editorial team members", "5 GB storage", "JournalSetu subdomain"] },
+  { id: "standard", name: "Standard", price: 19999, bestFor: "Planning Few Journals", highlights: ["5 journals", "11 standard + 5 custom pages", "100 articles per year", "10 editorial team members", "15 GB storage", "Editable pages", "JournalSetu subdomain"] },
+  { id: "premium", name: "Premium", price: 39999, bestFor: "Managing multiple journals", highlights: ["Unlimited journals", "11 standard + unlimited custom pages", "500 articles per year", "Unlimited editorial team members", "50 GB storage", "Publisher branding", "JournalSetu subdomain"] },
 ];
 
 const allPlanIds: PlanId[] = ["starter", "standard", "premium"];
@@ -153,6 +153,7 @@ const addons: Addon[] = [
 ];
 
 const includedFeatures = new Set(["payment-integration"]);
+const domainAddon = addons.find((addon) => addon.id === "custom-domain")!;
 
 function addonIncludedInPlan(addon: Addon, planId: PlanId) {
   return (planId === "premium" && includedFeatures.has(addon.id))
@@ -283,13 +284,13 @@ export default function PricingCalculator() {
         <div className={styles.summaryHeading}>
           <div>
             <span className="eyebrow">Your selection</span>
-            <h2 id="summary-heading">Estimated first-year total</h2>
+            <h2 id="summary-heading">Your first-year estimate</h2>
           </div>
-          <p>Your estimate updates as you customize your selection.</p>
         </div>
 
         <div className={styles.summaryBody}>
           <div className={styles.summaryItems}>
+            <div className={styles.breakdownHeading}><span>Price breakdown</span><span>Amount</span></div>
             <div className={styles.summaryLine}>
               <span>{selectedPlan.name} plan <small>Annual</small></span>
               <strong>{formatPrice(selectedPlan.price)}</strong>
@@ -308,14 +309,26 @@ export default function PricingCalculator() {
             }) : (
               <p className={styles.noAddons}>No paid add-ons selected.</p>
             )}
+            <div className={styles.domainOption}>
+              <label className={styles.domainChoice}>
+                <input type="checkbox" checked={selectedAddonIds.includes(domainAddon.id)} onChange={() => toggleAddon(domainAddon, false)} />
+                <span><strong>Add a new domain</strong><small>{formatPrice(domainAddon.amount)} one-time setup per domain</small></span>
+              </label>
+              {selectedAddonIds.includes(domainAddon.id) && (
+                <label className={styles.domainQuantity}>
+                  Number of domains
+                  <input type="number" min="1" max="1000" value={addonQuantities[domainAddon.id] ?? 1} onChange={(event) => updateQuantity(domainAddon.id, event.target.value)} />
+                </label>
+              )}
+            </div>
           </div>
 
           <div className={styles.summaryAside}>
-            {selectedPlanId === "starter" && <div className={styles.domainControl}><p><strong>Starter domain:</strong> JournalSetu subdomain included.</p></div>}
-
-            <div className={styles.totalLines}>
-              <div className={styles.grandTotal}><span>Estimated first-year total, inclusive of all taxes</span><strong>{formatPrice(subtotal)}</strong></div>
-            </div>
+            <span className={styles.totalEyebrow}>Estimated first-year total</span>
+            <strong className={styles.totalAmount}>{formatPrice(subtotal)}</strong>
+            <span className={styles.totalCaption}>Inclusive of all taxes</span>
+            <p className={styles.domainNote}>JournalSetu subdomain included</p>
+            <Link className={styles.summaryCta} href="/contact">Ask us about this plan <span aria-hidden="true">→</span></Link>
           </div>
         </div>
 
@@ -324,7 +337,6 @@ export default function PricingCalculator() {
             These are proposed prices, not a checkout or confirmed quote. External provider fees may apply.
             ISSN assistance does not guarantee approval. Contact us to confirm delivery and final pricing.
           </p>
-          <Link className="button" href="/contact">Ask us about this plan</Link>
         </div>
       </section>
 
