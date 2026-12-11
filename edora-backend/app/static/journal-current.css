@@ -1,0 +1,27 @@
+.journal-current-feed{color:#203e35;font-family:system-ui,-apple-system,sans-serif}
+.journal-current-feed .journal-page-heading{padding:0 0 18px;margin:0 0 8px;border-bottom:1px solid #dce5df}
+.journal-current-feed .journal-page-heading h1,.journal-current-feed>div>h1{margin:0;font:650 27px/1.3 system-ui,sans-serif;letter-spacing:-.025em;color:#1c4035}
+.journal-current-feed .journal-archive-volume{overflow:hidden;margin:24px 0;border:1px solid #d8e4dc;border-radius:9px;background:#fff;box-shadow:0 5px 20px #183c3608}
+.journal-current-feed .journal-archive-volume>.journal-list-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 22px;border:0;border-bottom:1px solid #dce8df;background:#f0f6f0;white-space:normal}
+.journal-current-feed .journal-archive-volume>.journal-list-header h2{margin:0;font:650 19px/1.4 system-ui,sans-serif;white-space:normal}
+.journal-current-feed .journal-list-header a{color:#214d3e;text-decoration:none}
+.journal-current-feed .journal-list-header a:hover{text-decoration:underline;text-underline-offset:3px}
+.journal-current-feed .journal-archive-volume>.journal-list-header>span,.journal-current-feed .journal-archive-issue>.journal-list-header>span{flex:0 0 auto;padding:5px 9px;border-radius:4px;background:#fff;color:#557165;font-size:11px;font-weight:650}
+.journal-current-feed .journal-archive-volume>.journal-archive-issue,.journal-current-feed>div>.journal-archive-issue{margin:18px 22px 22px;border:0;border-radius:0;background:transparent}
+.journal-current-feed .journal-archive-issue>.journal-list-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 0 12px;border-bottom:1px solid #e5ebe6;white-space:normal}
+.journal-current-feed .journal-archive-issue>.journal-list-header h3{margin:0;font:650 15px/1.4 system-ui,sans-serif}
+.journal-current-feed .journal-archive-issue>.journal-list-header>span{background:#f3f6f2}
+.journal-current-feed .journal-article-list{padding:0}
+.journal-current-feed .journal-article-row{align-items:flex-start;gap:16px;padding:17px 0;border-bottom:1px solid #edf1ee}
+.journal-current-feed .journal-article-row:last-child{border-bottom:0}
+.journal-current-feed .journal-article-row h3,.journal-current-feed .journal-article-row h4{margin:0;font:650 14px/1.45 system-ui,sans-serif}
+.journal-current-feed .journal-article-row h3 a,.journal-current-feed .journal-article-row h4 a{color:#244f40;text-decoration:none}
+.journal-current-feed .journal-article-row h3 a:hover,.journal-current-feed .journal-article-row h4 a:hover{text-decoration:underline}
+.journal-current-feed .journal-article-authors{margin:5px 0 0;color:#6b7f74;font-size:12px;line-height:1.5}
+.journal-current-feed .article-citation{margin-top:8px;color:#527064;font-size:12px}
+.journal-current-feed .journal-pdf-link{padding:6px 10px;border:1px solid #cbdad0;border-radius:5px;color:#295a46;font-size:11px;font-weight:650;text-decoration:none}
+.journal-current-feed .journal-pdf-link:hover{background:#edf5ee}
+.journal-current-feed a:focus-visible{outline:2px solid #629d7c;outline-offset:3px}
+.journal-current-feed .journal-issue-back{display:inline-flex;margin:12px 0 4px;color:#527064;font-size:13px;font-weight:600;text-decoration:none}.journal-current-feed .journal-issue-back:hover{text-decoration:underline}.journal-current-feed .journal-issue-detail{overflow:hidden;margin:18px 0 24px;border:1px solid #d8e4dc;border-radius:9px;background:#fff;box-shadow:0 5px 20px #183c3608}.journal-current-feed .journal-issue-detail-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 22px;border-bottom:1px solid #dce8df;background:#f0f6f0}.journal-current-feed .journal-issue-detail-heading div>span{display:block;margin-bottom:5px;color:#617c6d;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}.journal-current-feed .journal-issue-detail-heading h2{margin:0;color:#214d3e;font:650 19px/1.4 system-ui,sans-serif}.journal-current-feed .journal-issue-detail-meta{flex:0 0 auto;padding:5px 9px;border-radius:4px;background:#fff;color:#557165;font-size:11px;font-weight:650}.journal-current-feed .journal-issue-detail-body{padding:18px 22px}.journal-current-feed .journal-issue-articles-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:11px;border-bottom:1px solid #e5ebe6}.journal-current-feed .journal-issue-articles-heading h3{margin:0;color:#244f40;font:650 15px/1.4 system-ui,sans-serif}.journal-current-feed .journal-issue-articles-heading span{color:#6b7f74;font-size:12px}
+@media(max-width:600px){.journal-current-feed .journal-issue-detail-heading{align-items:flex-start;flex-direction:column;padding:16px}.journal-current-feed .journal-issue-detail-body{padding:16px}}
+@media(max-width:600px){.journal-current-feed .journal-archive-volume>.journal-list-header{padding:15px}.journal-current-feed .journal-archive-volume>.journal-archive-issue,.journal-current-feed>div>.journal-archive-issue{margin:16px}.journal-current-feed .journal-article-row{gap:10px}.journal-current-feed .journal-page-heading h1,.journal-current-feed>div>h1{font-size:24px}}

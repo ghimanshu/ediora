@@ -76,7 +76,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
     copied = [PageInput(title="Editor Board" if is_board_page(p.slug,p.title) else p.title, slug=p.slug, content_html="<p>Editor Board</p>" if is_board_page(p.slug,p.title) else p.content_html) for p in pages if getattr(p,"is_active",True)]
     entries = [{"slug": p.slug, "title": "Current" if p.slug == "current" else "Archives" if p.slug == "archives" else p.title,
                 "html": board_html(journal.journal_info) if is_board_page(p.slug,p.title) else p.content_html, "page_id": next((original.id for original in pages if original.slug == p.slug), None), "menu_group": next((getattr(original,"menu_group","") for original in pages if original.slug==p.slug),"")} for p in copied]
-    for slug, title in (("current", "Current"), ("archives", "Archives")):
+    for slug, title in (("current", "Current"), ("archives", "Archives"), ("announcements", "Announcements")):
         if slug not in inactive_slugs and not any(p["slug"] == slug for p in entries):
             entries.append({"slug": slug, "title": title, "html": f"<h1>{title}</h1>"})
     if not inactive_slugs.intersection({"submission","submissions"}) and not any(p["slug"] in {"submission", "submissions"} for p in entries):
@@ -84,7 +84,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
         target = escape("mailto:" + editor_email + "?subject=Manuscript%20submission", quote=True)
         entries.append({"slug": "submission", "title": "Submission", "html": '<h1>Submission</h1><h2>Submit your manuscript</h2><p>Send original research, author details and a cover letter to the editor.</p><p><a href="' + target + '">Submit manuscript to ' + contact + '</a></p>'})
     saved_order = getattr(journal, "menu_order", None) or []
-    entries.sort(key=lambda entry: saved_order.index(entry["slug"]) if entry["slug"] in saved_order else len(saved_order))
+    entries.sort(key=lambda entry: (entry["slug"] == "announcements", saved_order.index(entry["slug"]) if entry["slug"] in saved_order else len(saved_order)))
     if not entries:
         raise ValueError("Activate at least one page before exporting")
     article_slug="article"
@@ -121,6 +121,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
     styles.append(".journal-expertise{border:1px solid #d6e3db;border-radius:6px;padding:16px}.journal-expertise[hidden]{display:none}.journal-expertise-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}.journal-account-card .journal-expertise-grid label{display:flex;gap:8px;align-items:start;margin:0;padding:8px;border:1px solid #d6e3db;border-radius:5px;font-weight:400}.journal-account-card .journal-expertise-grid input{width:auto;margin:3px 0 0}")
     styles.append(".journal-header-right{display:flex;flex-direction:column;align-items:flex-end;gap:16px}.journal-account-nav{justify-content:flex-end;font:600 13px/1.4 system-ui,sans-serif}.journal-account-nav a,.journal-account-nav button{color:inherit;border:1px solid currentColor;border-radius:5px;padding:7px 11px;text-decoration:none;background:transparent;font:inherit;cursor:pointer}.journal-account-nav a:hover,.journal-account-nav button:hover{background:#ffffff20}.journal-header-right .journal-header-chief{max-width:none}@media(max-width:650px){.journal-header-right{width:100%;align-items:flex-end}.journal-header-right .journal-header-chief{align-self:flex-start}}")
     styles.append(".journal-logo{display:block;max-width:240px;max-height:100px;width:auto;height:auto;object-fit:contain;margin-bottom:12px}")
+    styles.append((Path(__file__).parent / "static/journal-current.css").read_text(encoding="utf-8"))
     folder = journal.slug
     output = BytesIO()
     total_bytes = 0
@@ -174,7 +175,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
                     groups = {}
                     for item in entries:
                         if item.get("hidden"): continue
-                        group = item.get("menu_group", "")
+                        group = "" if item["slug"] == "announcements" else item.get("menu_group", "")
                         if group:
                             if group not in groups:
                                 groups[group] = []
