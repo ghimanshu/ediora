@@ -77,6 +77,7 @@ docker compose --env-file .env.production logs --tail 100 frontend api doi-worke
 
 ```powershell
 # Update an existing checkout after backing up the database and configuration.
+ssh root@200.97.179.5
 cd /path/to/ediora
 git pull --ff-only origin prod
 cd ./edora-frontend
