@@ -12,6 +12,12 @@ def now():
 def new_editor_code():
     return "".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(8))
 
+class RegistrationCaptcha(Base):
+    __tablename__ = "registration_captchas"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    answer_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
 class Editor(Base):
     __tablename__ = "editors"
     id: Mapped[int] = mapped_column(primary_key=True)
