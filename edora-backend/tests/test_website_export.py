@@ -218,3 +218,15 @@ def test_active_policy_submenu_stays_expanded_on_exported_pages():
             assert '<details class="journal-menu-group" data-active="false"><summary>For Authors</summary>' in html
         home=archive.read("menus/index.html").decode()
         assert 'data-active="true" open' not in home
+
+
+def test_footer_contains_page_navigation_and_journalsetu_credit():
+    journal=SimpleNamespace(journal_info={},slug="footer",name="Footer",template_layout={"menu_position":"top","sections":[{"type":kind,"title":kind,"content":""} for kind in ("header","menu","content","footer")]})
+    pages=[SimpleNamespace(title="Home",slug="home",content_html="<p>Welcome</p>"),SimpleNamespace(title="About",slug="about",content_html="<p>About</p>")]
+    with ZipFile(BytesIO(build_website_zip(journal,pages,"1234abcd"))) as archive:
+        html=archive.read("footer/index.html").decode()
+        footer=html.split('<nav class="footer-navigation"')[1].split("</nav>")[0]
+        assert 'href="index.html"' in footer and ">Home</a>" in footer
+        assert 'href="about.html"' in footer and ">About</a>" in footer
+        assert 'href="https://journalsetu.com"' in html
+        assert "Powered by" in html and ">JournalSetu.com</a>" in html

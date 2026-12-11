@@ -120,7 +120,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
     styles.append(".journal-account-nav{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.journal-account-nav button{background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer}.journal-account-card,.journal-account-item{padding:22px;margin:16px 0;border:1px solid #d6e3db;border-radius:8px;background:#fff}.journal-account-card form,.journal-account-card{max-width:720px}.journal-account-card label,.journal-account-item label{display:block;font-weight:600;margin:12px 0}.journal-account-card input,.journal-account-card select,.journal-account-card textarea,.journal-account-item textarea{display:block;box-sizing:border-box;width:100%;padding:10px;margin-top:5px;border:1px solid #b7c9bd;border-radius:5px;font:inherit}.journal-account-card textarea,.journal-account-item textarea{min-height:110px}.journal-account-card button,.journal-account-item button,.journal-account-action{display:inline-block;padding:9px 14px;border:0;border-radius:5px;background:#214d3e;color:white;cursor:pointer}.journal-account-captcha{display:flex;gap:12px;align-items:center}.journal-account-message:not(:empty){padding:10px;background:#fff4c6;border-radius:5px;white-space:pre-line}.journal-account-item h2{font-size:18px}.journal-account-item p{margin:8px 0}")
     styles.append(".journal-expertise{border:1px solid #d6e3db;border-radius:6px;padding:16px}.journal-expertise[hidden]{display:none}.journal-expertise-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}.journal-account-card .journal-expertise-grid label{display:flex;gap:8px;align-items:start;margin:0;padding:8px;border:1px solid #d6e3db;border-radius:5px;font-weight:400}.journal-account-card .journal-expertise-grid input{width:auto;margin:3px 0 0}")
     styles.append(".journal-header-right{display:flex;flex-direction:column;align-items:flex-end;gap:16px}.journal-account-nav{justify-content:flex-end;font:600 13px/1.4 system-ui,sans-serif}.journal-account-nav a,.journal-account-nav button{color:inherit;border:1px solid currentColor;border-radius:5px;padding:7px 11px;text-decoration:none;background:transparent;font:inherit;cursor:pointer}.journal-account-nav a:hover,.journal-account-nav button:hover{background:#ffffff20}.journal-header-right .journal-header-chief{max-width:none}@media(max-width:650px){.journal-header-right{width:100%;align-items:flex-end}.journal-header-right .journal-header-chief{align-self:flex-start}}")
-    styles.append(".journal-logo{display:block;max-width:240px;max-height:100px;width:auto;height:auto;object-fit:contain;margin-bottom:12px}")
+    styles.append(".journal-logo{display:block;max-width:240px;max-height:100px;width:auto;height:auto;object-fit:contain;margin-bottom:12px}.footer-navigation{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:16px}.footer-navigation a{color:inherit;text-underline-offset:3px}.journal-powered-by{font-size:12px;margin:14px 0 0;opacity:.8}.journal-powered-by a{color:inherit;font-weight:600}")
     styles.append((Path(__file__).parent / "static/journal-current.css").read_text(encoding="utf-8"))
     folder = journal.slug
     output = BytesIO()
@@ -214,6 +214,16 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
                     if page["slug"] == home["slug"]:
                         chief = '<div class="journal-header-chief" data-editor-in-chief hidden><strong>Editor-in-Chief:</strong><span data-editor-in-chief-value></span></div>'
                     body = '<div class="journal-site-header"><div class="journal-site-brand">' + ('<img class="journal-logo" src="assets/journal-logo.png" alt="Journal logo">' if logo else '') + '<h2 data-journal-header-name>Loading journal…</h2><p class="section-text" data-journal-header-description></p></div>' + '<div class="journal-header-right"><nav class="journal-account-nav" data-journal-account-nav aria-label="Account"></nav>' + chief + '</div></div>'
+                elif section.type == "footer":
+                    links = []
+                    for item in entries:
+                        if item.get("hidden"):
+                            continue
+                        current = ' aria-current="page"' if item["slug"] == page["slug"] else ""
+                        links.append(f'<a href="{escape(files[item["slug"]], quote=True)}"{current}>{escape(item["title"])}</a>')
+                    footer_navigation = '<nav class="footer-navigation" aria-label="Footer navigation">' + "".join(links) + "</nav>"
+                    powered_by = '<p class="journal-powered-by">Powered by <a href="https://journalsetu.com" target="_blank" rel="noopener noreferrer">JournalSetu.com</a></p>'
+                    body = f'<h2>{escape(section.title)}</h2><p class="section-text">{escape(section.content)}</p>{footer_navigation}{powered_by}'
                 else:
                     body = f'<h2>{escape(section.title)}</h2><p class="section-text">{escape(section.content)}</p>'
                 sections.append(f'<section class="section section-{section.type}">{body}</section>')
