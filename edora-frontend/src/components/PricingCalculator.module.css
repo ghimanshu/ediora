@@ -278,6 +278,10 @@
 }
 
 .addonCard {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   min-width: 0;
   padding: 15px;
   border: 1px solid var(--pricing-line);
@@ -292,10 +296,12 @@
 
 .addonChoice {
   display: flex;
+  flex-direction: row;
   align-items: flex-start;
   gap: 11px;
   margin: 0;
   cursor: pointer;
+  min-width: 0;
 }
 
 .addonChoice input {
@@ -337,10 +343,12 @@
 
 .quantityLabel {
   display: flex;
+  flex-direction: row;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 8px;
-  margin: 12px 0 0;
+  margin: 0;
+  flex: 0 0 auto;
   color: var(--pricing-muted);
   font-size: 0.78rem;
   font-weight: 500;
@@ -353,7 +361,7 @@
 }
 
 .summary {
-  padding: 30px;
+  padding: 32px;
   border: 1px solid #d4dfd6;
   border-radius: 13px;
   background: linear-gradient(145deg, #fff 0%, #fcfdfc 100%);
@@ -361,20 +369,32 @@
 }
 
 .summaryHeading {
-  align-items: center;
-  margin-bottom: 22px;
+  align-items: end;
+  margin-bottom: 28px;
 }
 
 .summaryBody {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(270px, 0.85fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.75fr);
   align-items: start;
-  gap: 28px;
+  gap: 40px;
 }
 
 .summaryItems {
   min-width: 0;
-  padding-top: 4px;
+}
+
+.breakdownHeading {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--pricing-line);
+  color: var(--pricing-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .summaryLine,
@@ -386,7 +406,7 @@
 }
 
 .summaryLine {
-  padding: 9px 0;
+  padding: 16px 0;
   border-bottom: 1px solid #edf0ec;
   font-size: 0.9rem;
 }
@@ -407,17 +427,40 @@
 }
 
 .noAddons {
-  margin: 12px 0 0;
+  margin: 16px 0 0;
   color: var(--pricing-muted);
   font-size: 0.87rem;
 }
 
-.summaryAside {
-  padding: 18px;
-  border: 1px solid #e1e9e1;
-  border-radius: 10px;
-  background: var(--pricing-soft);
+.domainOption { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 22px; padding: 16px; border: 1px solid var(--pricing-line); border-radius: 8px; background: #fafcf9; }
+.domainChoice { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; margin: 0; cursor: pointer; }
+.domainChoice input { width: 16px; height: 16px; margin: 3px 0 0; accent-color: #1d4a3b; }
+.domainChoice span { display: grid; gap: 3px; font-size: 0.86rem; }
+.domainChoice small { color: var(--pricing-muted); font-size: 0.75rem; }
+.domainQuantity { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; flex: 0 0 auto; gap: 12px; margin: 0; color: var(--pricing-muted); font-size: 0.78rem; }
+.domainQuantity input { width: 78px; padding: 7px 9px; border: 1px solid #cbd8ce; border-radius: 6px; background: #fff; color: var(--pricing-ink); font: inherit; }
+
+@media (max-width: 480px) {
+  .addonCard, .domainOption { flex-wrap: wrap; }
 }
+
+.summaryAside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 24px;
+  border: 1px solid #dce8dd;
+  border-radius: 10px;
+  background: #f3f7f2;
+}
+
+.totalEyebrow { color: var(--pricing-muted); font-size: 0.78rem; font-weight: 650; }
+.totalAmount { margin-top: 8px; color: #193f37; font-size: 2rem; line-height: 1.15; letter-spacing: -0.04em; }
+.totalCaption { margin-top: 5px; color: var(--pricing-muted); font-size: 0.75rem; }
+.domainNote { margin: 14px 0 0; color: var(--pricing-muted); font-size: 0.76rem; }
+.summaryCta { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; margin-top: 22px; padding: 12px 15px; border-radius: 6px; background: #1d4a3b; color: #fff; font-size: 0.84rem; font-weight: 650; text-decoration: none; }
+.summaryCta:hover { background: #153b2e; text-decoration: none; }
+.summaryCta:focus-visible { outline: 3px solid #8aaf91; outline-offset: 3px; }
 
 .domainControl {
   align-self: start;
@@ -480,12 +523,8 @@
 }
 
 .summaryFooter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  margin-top: 22px;
-  padding-top: 18px;
+  margin-top: 28px;
+  padding-top: 16px;
   border-top: 1px solid var(--pricing-line);
 }
 

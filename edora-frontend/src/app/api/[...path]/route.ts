@@ -6,7 +6,7 @@ const backend = process.env.BACKEND_URL ?? "http://localhost:8000";
 const origin = process.env.APP_ORIGIN ?? "http://localhost:3000";
 const cookieName = SESSION_COOKIE;
 const allowed: Record<string, string> = {
-  "auth/register": "POST", "auth/register-reviewer": "POST", "auth/login": "POST", "auth/logout": "POST",
+  "auth/register": "POST", "auth/register/captcha": "GET", "auth/register-reviewer": "POST", "auth/login": "POST", "auth/logout": "POST",
   "auth/verify-email": "POST", "auth/resend-verification": "POST",
   "auth/me": "GET", "contact": "POST", "templates": "GET",
 };

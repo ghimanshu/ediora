@@ -75,7 +75,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
     inactive_slugs = {p.slug for p in pages if not getattr(p,"is_active",True)}
     copied = [PageInput(title="Editor Board" if is_board_page(p.slug,p.title) else p.title, slug=p.slug, content_html="<p>Editor Board</p>" if is_board_page(p.slug,p.title) else p.content_html) for p in pages if getattr(p,"is_active",True)]
     entries = [{"slug": p.slug, "title": "Current" if p.slug == "current" else "Archives" if p.slug == "archives" else p.title,
-                "html": board_html(journal.journal_info) if is_board_page(p.slug,p.title) else p.content_html, "menu_group": next((getattr(original,"menu_group","") for original in pages if original.slug==p.slug),"")} for p in copied]
+                "html": board_html(journal.journal_info) if is_board_page(p.slug,p.title) else p.content_html, "page_id": next((original.id for original in pages if original.slug == p.slug), None), "menu_group": next((getattr(original,"menu_group","") for original in pages if original.slug==p.slug),"")} for p in copied]
     for slug, title in (("current", "Current"), ("archives", "Archives")):
         if slug not in inactive_slugs and not any(p["slug"] == slug for p in entries):
             entries.append({"slug": slug, "title": title, "html": f"<h1>{title}</h1>"})
@@ -130,7 +130,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
             import base64
             archive.writestr(f"{folder}/assets/journal-logo.png",base64.b64decode(logo.split(",",1)[1],validate=True))
         archive.writestr(f"{folder}/assets/styles.css", "\n".join(styles))
-        config = {"api_origin": api_origin, "editor_code": editor_code, "journal_slug": journal.slug,"article_page":files[article_slug],"account_page":files[account_slug]}
+        config = {"api_origin": api_origin, "editor_code": editor_code, "journal_slug": journal.slug, "editor_id": journal.editor_id, "journal_id": journal.id, "page_files": files,"article_page":files[article_slug],"account_page":files[account_slug]}
         archive.writestr(f"{folder}/assets/journal-config.js", "// Set api_origin to your running frontend application's HTTPS origin.\nwindow.JOURNALSETU_JOURNAL = Object.freeze(" + json.dumps(config) + ");\n")
         for asset in ("citeproc.js","citation-styles.js","citation-runtime.js","CITATION_LICENSE.txt","journal-announcements.js"):
             archive.writestr(f"{folder}/assets/{asset}",(Path(__file__).parent/"static"/asset).read_text(encoding="utf-8"))
@@ -138,6 +138,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
         archive.writestr(f"{folder}/assets/journal-account.js", (Path(__file__).parent / "static/journal-account.js").read_text(encoding="utf-8"))
         archive.writestr(f"{folder}/assets/journal-submission.js", (Path(__file__).parent / "static/journal-submission.js").read_text(encoding="utf-8"))
         archive.writestr(f"{folder}/assets/journal-info.js", (Path(__file__).parent / "static/journal-info.js").read_text(encoding="utf-8"))
+        archive.writestr(f"{folder}/assets/journal-page.js", (Path(__file__).parent / "static/journal-page.js").read_text(encoding="utf-8"))
         if layout.show_downloads:
             for filename in ("copyright-form.pdf", "Sample-Manuscript.pdf"):
                 source = Path(__file__).parent / "static" / "downloads" / filename
@@ -150,6 +151,9 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
             rewrite.close()
             content = "".join(rewrite.parts)
             scripts = '<script src="assets/journal-config.js"></script><script defer src="assets/journal-info.js"></script><script defer src="assets/journal-account.js"></script>'
+            if page.get("page_id") is not None:
+                content = '<div data-journal-page="' + str(page["page_id"]) + '" data-page-slug="' + escape(page["slug"], quote=True) + '"><p role="status">Loading page content…</p><noscript>Enable JavaScript to load this page.</noscript></div>'
+                scripts += '<script defer src="assets/journal-page.js"></script>'
             if page["slug"] in {"current", "archives", article_slug}:
                 content = re.sub(r"^\s*<h1\b[^>]*>[\s\S]*?</h1>", "", content, count=1, flags=re.IGNORECASE)
                 content += f'<section class="journal-live-feed" data-journal-feed="{"article" if page["slug"]==article_slug else page["slug"]}" aria-label="Published issues and articles"><noscript>Enable JavaScript to load published issues and articles.</noscript></section>'
@@ -193,10 +197,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
                     body = '<article class="journal-main-content">' + content + "</article>"
                     show_submissions = layout.show_submissions if layout.show_submissions is not None else layout.show_journal_info
                     if layout.show_journal_info or show_submissions or layout.show_downloads:
-                        labels = [("journal_level", "Level"), ("editor_in_chief", "EiC"), ("frequency", "Frequency"), ("final_decision", "Final decision"), ("acceptance_rate", "Acceptance rate"), ("plagiarism", "Plagiarism"), ("language", "Language"), ("review_process", "Review process"), ("open_access", "Access"), ("copyright", "Copyright"), ("eissn", "eISSN")]
-                        info = journal.journal_info or {}
-                        rows = "".join(f"<div><dt>{escape(label)}</dt><dd>{escape(str(info[key]))}</dd></div>" for key, label in labels if info.get(key))
-                        details = "<dl>" + rows + "</dl>" if rows else "<p>Journal details will appear here.</p>"
+                        details = '<p role="status">Loading journal information…</p><noscript>Enable JavaScript to load journal information.</noscript>'
                         submission = ""
                         if editor_email and show_submissions and not inactive_slugs.intersection({"submission","submissions"}):
                             from urllib.parse import quote
@@ -210,10 +211,8 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
                 elif section.type == "header":
                     chief = ""
                     if page["slug"] == home["slug"]:
-                        name = str((journal.journal_info or {}).get("editor_in_chief", "")).strip()
-                        hidden = "" if name else " hidden"
-                        chief = '<div class="journal-header-chief" data-editor-in-chief' + hidden + '><strong>Editor-in-Chief:</strong><span data-editor-in-chief-value>' + escape(name) + '</span></div>'
-                    body = '<div class="journal-site-header"><div class="journal-site-brand">' + ('<img class="journal-logo" src="assets/journal-logo.png" alt="' + escape(journal.name,quote=True) + ' logo">' if logo else '') + '<h2 data-journal-header-name>' + escape(section.title) + '</h2><p class="section-text" data-journal-header-description>' + escape(section.content) + '</p></div>' + '<div class="journal-header-right"><nav class="journal-account-nav" data-journal-account-nav aria-label="Account"></nav>' + chief + '</div></div>'
+                        chief = '<div class="journal-header-chief" data-editor-in-chief hidden><strong>Editor-in-Chief:</strong><span data-editor-in-chief-value></span></div>'
+                    body = '<div class="journal-site-header"><div class="journal-site-brand">' + ('<img class="journal-logo" src="assets/journal-logo.png" alt="Journal logo">' if logo else '') + '<h2 data-journal-header-name>Loading journal…</h2><p class="section-text" data-journal-header-description></p></div>' + '<div class="journal-header-right"><nav class="journal-account-nav" data-journal-account-nav aria-label="Account"></nav>' + chief + '</div></div>'
                 else:
                     body = f'<h2>{escape(section.title)}</h2><p class="section-text">{escape(section.content)}</p>'
                 sections.append(f'<section class="section section-{section.type}">{body}</section>')
@@ -223,5 +222,5 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
             if total_bytes > 64000000:
                 raise ValueError("Website exceeds the 64 MB uncompressed export limit")
             archive.writestr(f'{folder}/{files[page["slug"]]}', document)
-        archive.writestr(f"{folder}/README.txt", "Open index.html in a browser after extracting this entire folder.\nUpload the contents of this folder to your website document root to host it.\nThis is a snapshot of saved journal content; later changes require a new export.\nJournal information is loaded through /api/journal/info and cached in localStorage for five minutes, keyed by API origin, editor code and journal slug. Navigating between pages reuses this cache. If browser storage is unavailable, each page fetches its own data. An exported snapshot remains as an offline fallback.\nCurrent shows the latest published issue in the current volume. Archives expands volumes, issues and articles. Article titles open the included article detail page, which loads live metadata, PDF and DOI links. Current and Archives load live published issues/articles from the frontend APIs using JavaScript. They require internet access and the frontend/backend services to be running. Edit assets/journal-config.js if the frontend origin changes.\nExternal reference links still require internet access. Submissions use the live manuscript form and CAPTCHA service.\n")
+        archive.writestr(f"{folder}/README.txt", "Open index.html after extracting this entire folder, or upload its contents to your website document root.\nSaved page content is loaded live from the journal database through the frontend API. JavaScript, network access and the frontend/backend services are required. Edit assets/journal-config.js if the frontend origin changes.\nThe exported navigation and layout are snapshots; export again to include newly added pages or layout changes. Current, Archives and article details load live publishing data.\n")
     return output.getvalue()

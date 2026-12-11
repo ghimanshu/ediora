@@ -1,4 +1,10 @@
 from datetime import datetime, timedelta, timezone
+import base64
+import hashlib
+import hmac
+import secrets
+from io import BytesIO
+from PIL import Image, ImageDraw, ImageFont
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -7,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DBSession
 from app.config import settings
 from app.database import get_db
-from app.models import Editor, Verification, Session, Contact, WebsiteTemplateSelection, EditorJournal, EditorJournalPage, JournalIssue, JournalVolume, JournalArticle, JournalAccount, ReviewerAssignment
+from app.models import Editor, Verification, Session, Contact, WebsiteTemplateSelection, EditorJournal, EditorJournalPage, JournalIssue, JournalVolume, JournalArticle, JournalAccount, ReviewerAssignment, RegistrationCaptcha
 from app.schemas import AdminUserUpdate, UserList, Register, Login, TokenInput, EditorOutput, EmailInput, ContactInput
 from app.security import password_hasher, DUMMY_HASH, new_token, digest
 from app.emails import send_email
@@ -39,11 +45,48 @@ def verification_email(db, editor):
         logger.warning("Verification delivery failed; use resend after checking SMTP configuration")
         return False
 
+@router.get("/auth/register/captcha")
+def registration_captcha(db: DBSession = Depends(get_db)):
+    db.execute(delete(RegistrationCaptcha).where(RegistrationCaptcha.expires_at < now()))
+    token = secrets.token_hex(24)
+    answer = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
+    answer_hash = hashlib.sha256((token + answer).encode()).hexdigest()
+    db.add(RegistrationCaptcha(id=token, answer_hash=answer_hash, expires_at=now() + timedelta(minutes=10)))
+    db.commit()
+    image = Image.new("RGB", (190, 55), "#66a37e")
+    draw = ImageDraw.Draw(image)
+    for _ in range(6):
+        draw.line((0, secrets.randbelow(55), 190, secrets.randbelow(55)), fill="#09341cd5", width=1)
+    try:
+        font = ImageFont.truetype("DejaVuSans-Bold.ttf", 29)
+    except OSError:
+        font = ImageFont.load_default()
+    for i, char in enumerate(answer):
+        glyph = Image.new("RGBA", (36, 45), (0, 0, 0, 0))
+        ImageDraw.Draw(glyph).text((5, 3), char, font=font, fill="#0b9c6b")
+        glyph = glyph.rotate(secrets.randbelow(31) - 15, resample=Image.Resampling.BICUBIC)
+        image.paste(glyph, (11 + i * 27, 2 + secrets.randbelow(8)), glyph)
+    for _ in range(55):
+        x, y = secrets.randbelow(190), secrets.randbelow(55)
+        draw.point((x, y), fill="#43ae7c")
+    output = BytesIO()
+    image.save(output, format="PNG")
+    return {"captcha_id": token, "image": "data:image/png;base64," + base64.b64encode(output.getvalue()).decode(), "expires_in": 600}
+
 @router.post("/auth/register", status_code=202)
 def register(data: Register, db: DBSession = Depends(get_db)):
+    challenge = db.scalar(select(RegistrationCaptcha).where(RegistrationCaptcha.id == data.captcha_id, RegistrationCaptcha.expires_at > now()).with_for_update())
+    if not challenge:
+        raise HTTPException(422, "Verification code expired or already used. Refresh the code and try again.")
+    answer_hash = hashlib.sha256((data.captcha_id + data.captcha_answer.strip().upper()).encode()).hexdigest()
+    valid = hmac.compare_digest(challenge.answer_hash, answer_hash)
+    db.delete(challenge)
+    db.commit()
+    if not valid:
+        raise HTTPException(422, "Incorrect verification code. Please try the new code.")
     if db.scalar(select(Editor).where(Editor.email == data.email)):
         return REGISTRATION_RECEIVED
-    editor = Editor(**data.model_dump(exclude={"password"}), password_hash=password_hasher.hash(data.password), approval_status="Pending")
+    editor = Editor(**data.model_dump(exclude={"password", "captcha_id", "captcha_answer"}), password_hash=password_hasher.hash(data.password), approval_status="Pending")
     db.add(editor)
     try:
         db.flush()

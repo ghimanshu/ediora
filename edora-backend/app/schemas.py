@@ -22,6 +22,8 @@ class ProfileFields(EmailInput):
 
 class Register(ProfileFields):
     password: str = Field(min_length=6, max_length=128)
+    captcha_id: str = Field(min_length=32, max_length=64)
+    captcha_answer: str = Field(min_length=1, max_length=12)
 
     @field_validator("password")
     @classmethod

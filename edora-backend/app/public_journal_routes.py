@@ -13,6 +13,19 @@ from app.journal_schemas import PublicJournal
 
 router = APIRouter(prefix="/api/v1/public/journals")
 
+@router.get("/by-id/{editor_id}/{journal_id}/pages/{page_id}")
+def public_journal_page(editor_id: int, journal_id: int, page_id: int, db: DBSession = Depends(get_db)):
+    result = db.execute(select(EditorJournal, EditorJournalPage).join(Editor, Editor.id == EditorJournal.editor_id).join(
+        EditorJournalPage, EditorJournalPage.journal_id == EditorJournal.id
+    ).where(Editor.id == editor_id, EditorJournal.id == journal_id, EditorJournalPage.id == page_id,
+            EditorJournal.status == "Published", Editor.role == "editor", Editor.is_active.is_(True),
+            Editor.is_verified.is_(True), EditorJournalPage.is_active.is_(True))).first()
+    if not result:
+        raise HTTPException(404, "Page not found")
+    journal, page = result
+    content = board_html(journal.journal_info) if is_board_page(page.slug, page.title) else page.content_html
+    return {"editor_id": editor_id, "journal_id": journal_id, "page_id": page_id, "content_html": content}
+
 @router.get("/{editor_code}/{journal_slug}", response_model=PublicJournal)
 def public_journal(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer), editor_code: str = Path(pattern=r"^[a-z0-9]{8}$"),
                    journal_slug: str = Path(min_length=1, max_length=150, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$"),

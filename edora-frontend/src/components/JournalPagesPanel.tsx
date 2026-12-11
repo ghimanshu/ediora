@@ -62,7 +62,7 @@ export default function JournalPagesPanel({ journal, onChanged, scope="editor" }
   async function savePage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!editing) return;
     setBusy(true); setError(""); setMessage("");
-    try { onChanged(await api(`editor/journal/pages/${editing.id}?journal_id=${journal.id}`, { title: editing.title, slug: editing.slug, content_html: editing.content_html }, "PATCH")); setEditing(null); setMessage("Your page copy has been saved."); }
+    try { onChanged(await api(`editor/journal/pages/${editing.id}?journal_id=${journal.id}`, { title: editing.title, slug: editing.slug, content_html: editing.content_html }, "PATCH")); setEditing(null); setMessage("Your page copy has been saved. Changes may take up to 1 hour to appear on the journal website."); }
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
