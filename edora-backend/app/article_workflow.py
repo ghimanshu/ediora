@@ -8,7 +8,7 @@ from io import BytesIO
 from zipfile import ZipFile,BadZipFile
 from xml.etree import ElementTree
 from fastapi import APIRouter,Depends,HTTPException,Query,Header,Response
-from pydantic import BaseModel,ConfigDict,Field,EmailStr,StrictBool
+from pydantic import BaseModel,ConfigDict,Field,EmailStr,StrictBool,model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Image as PDFImage
@@ -34,8 +34,8 @@ class WordSubmission(BaseModel):
     author_details:list[AuthorContact]=Field(min_length=1,max_length=50)
     word_base64:str=Field(max_length=13981020)
     article_number:str=Field(default="",max_length=100)
-    keywords:list[str]=Field(default_factory=list,max_length=30)
-    abstract:str=Field(default="",max_length=10000)
+    keywords:list[str]=Field(min_length=1,max_length=30)
+    abstract:str=Field(min_length=1,max_length=10000)
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
 
 def active_volume(db,journal):

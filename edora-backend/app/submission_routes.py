@@ -34,7 +34,8 @@ class SubmissionInput(BaseModel):
     email: EmailStr | None = None
     title: str = Field(min_length=1,max_length=300)
     authors: str = Field(default="",max_length=2000)
-    abstract: str = Field(default="",max_length=10000)
+    abstract: str = Field(min_length=1,max_length=10000)
+    keywords: list[str] = Field(min_length=1,max_length=30)
     pdf_base64: str | None = Field(default=None,max_length=13981020)
     captcha_id: str = Field(min_length=32,max_length=64)
     captcha_answer: str = Field(min_length=1,max_length=12)
@@ -45,6 +46,11 @@ class SubmissionInput(BaseModel):
         if value and ("\r" in value or "\n" in value):
             raise ValueError("Use a single line")
         return value
+    @model_validator(mode="after")
+    def require_author_details(self):
+        if not self.author_details and not self.authors.strip():
+            raise ValueError("Author details are required")
+        return self
 
 @router.get("/{editor_code}/{journal_slug}/submission/captcha")
 def captcha(editor_code: str = Path(pattern=r"^[a-z0-9]{8}$"), journal_slug: str = Path(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$",max_length=150), db: DBSession = Depends(get_db)):
@@ -98,7 +104,7 @@ def submit(data: SubmissionInput, editor_code: str = Path(pattern=r"^[a-z0-9]{8}
         db.commit()
         raise HTTPException(429,"Submission limit reached. Please try again later.")
     volume=active_volume(db,journal);today=now().date();issue=automatic_issue(db,journal,volume,today)
-    record=JournalArticle(journal_id=journal.id,issue_id=issue.id,submitter_name=submitter_name,submitter_email=submitter_email,title=data.title,authors=names,author_details=contacts,abstract=data.abstract,how_to_cite=data.how_to_cite,word_content=word,pdf_content=pdf,pdf_size=len(pdf) if pdf else 0,pdf_filename="manuscript.pdf" if pdf else None,status="Submitted",is_published=False,doi_metadata={"publication_date":today.isoformat(),"creators":[{"name":a["name"],"affiliation":a["affiliation"],"orcid":""} for a in contacts]})
+    record=JournalArticle(journal_id=journal.id,issue_id=issue.id,submitter_name=submitter_name,submitter_email=submitter_email,title=data.title,authors=names,author_details=contacts,abstract=data.abstract,how_to_cite=data.how_to_cite,word_content=word,pdf_content=pdf,pdf_size=len(pdf) if pdf else 0,pdf_filename="manuscript.pdf" if pdf else None,status="Submitted",is_published=False,doi_metadata={"publication_date":today.isoformat(),"keywords":data.keywords,"creators":[{"name":a["name"],"affiliation":a["affiliation"],"orcid":""} for a in contacts]})
     db.add(record);db.flush();event(record,"Submitted","Website submission","Manuscript submitted through journal website")
     queue_authors(db,record,journal,"article_received","received")
     notify(db, editor, "New manuscript submission - " + journal.name, f"Article: {record.title}\nSubmitted by: {record.submitter_name} <{record.submitter_email}>\nAuthors: {', '.join(record.authors)}\n\n{record.abstract}", "/dashboard/articles")
