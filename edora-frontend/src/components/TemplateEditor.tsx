@@ -25,7 +25,7 @@ export default function TemplateEditor({ draft, busy, editing, onChange, onSave,
     onSave(event);
   }
   const section = draft.layout.sections.find(item => item.type === active);
-  return <section className="admin-panel admin-template-editor" aria-labelledby="template-editor-title"><div className="journal-panel-heading"><div><h2 id="template-editor-title">{editorMode ? "Edit my template copy" : editing ? "Edit template" : "Create template"}</h2><p>{editorMode ? "Changes apply only to this journal. Preview updates as you edit." : "Edit a section and see the result in the live preview."}</p></div></div>
+  return <section className="admin-panel admin-template-editor" aria-labelledby="template-editor-title"><div className="journal-panel-heading"><div><h2 id="template-editor-title">{editorMode ? "Edit journal template" : editing ? "Edit template" : "Create template"}</h2><p>{editorMode ? "Changes apply only to this journal. Preview updates as you edit." : "Edit a section and see the result in the live preview."}</p></div></div>
     <form onSubmit={save}><fieldset disabled={busy} className="template-fieldset"><div className="admin-template-columns"><div className="admin-template-controls">
       <div className="admin-template-tabs" role="tablist" aria-label="Template sections">{tabs.map((tab, index) => <button type="button" role="tab" key={tab} id={`template-tab-${tab}`} aria-controls={`template-panel-${tab}`} aria-selected={active === tab} tabIndex={active === tab ? 0 : -1} ref={node => { buttons.current[index] = node; }} onClick={() => { setActive(tab); setError(""); }} onKeyDown={event => {
         let target = index;

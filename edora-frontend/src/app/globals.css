@@ -553,6 +553,7 @@ body:has(.admin-shell) > footer { display: none; }
 .journal-manager-banner p { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.8125rem; margin: 0; color: #7b8981; }
 .journal-manager-banner p span + span::before { content: "·"; margin-right: 14px; color: #a9b5ae; }
 .journal-section-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 20px; }
+.journal-template-subtabs { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 720px; }
 .admin-shell .journal-section-tabs > button { display: flex; align-items: center; gap: 10px; text-align: left; background: white; color: #65756d; border: 1px solid #e0e7e3; padding: 15px 12px; border-radius: 8px; min-width: 0; }
 .admin-shell .journal-section-tabs > button:hover { background: #f8fbf9; border-color: #b8cfc0; }
 .admin-shell .journal-section-tabs > button[aria-selected="true"] { color: #214d3e; background: #edf5ef; border-color: #8eaf99; box-shadow: 0 1px 3px #214d3e09; }
@@ -662,6 +663,7 @@ body:has(.admin-shell) > footer { display: none; }
 @media(max-width:1100px) { .admin-journal-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media(max-width:650px) { .admin-journal-filters { grid-template-columns: 1fr; } }
 .admin-nav-groups { display: flex; flex-direction: column; gap: 24px; }
+.admin-sidebar .admin-nav-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:32px;margin:0 0 4px;padding:6px 10px;border:0;border-radius:5px;background:transparent;color:#63756b;font-size:.75rem;font-weight:650;letter-spacing:1.3px;text-align:left;text-transform:uppercase;cursor:pointer}.admin-sidebar .admin-nav-toggle:hover{background:#f5f8f6}.admin-sidebar .admin-nav-toggle:focus-visible{outline:2px solid #629d7c;outline-offset:2px}.admin-nav-group .admin-navigation[hidden]{display:none}
 .admin-nav-group .admin-nav-label { display: block; margin-bottom: 8px; }
 @media(max-width:700px) { .admin-nav-groups { gap: 14px; } .admin-nav-group .admin-navigation { justify-content: flex-start; } .admin-nav-group .admin-navigation a { flex: 0 1 auto; min-width: 95px; } }
 .publication-journal-picker { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }

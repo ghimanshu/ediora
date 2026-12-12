@@ -13,5 +13,6 @@ export default function VerifyEmail() {
     catch (e) { setMessage((e as Error).message); }
     finally { setBusy(false); }
   }
-  return <section className="form-panel auth-panel auth-verify"><AuthCardHeader /><h1>Verify your email</h1><p>Confirm your email address to activate your account. Authors and reviewers can then return to their journal website to sign in.</p>{!done && <button disabled={busy} onClick={verify}>{busy ? "Verifying…" : "Verify my email"}</button>}{message && <p className="message" role="status">{message}</p>}<p><Link className="textlink" href="/login">Log in</Link> · <Link className="textlink" href="/resend-verification">Request a new link</Link></p></section>;
+  const pendingCheckout = typeof window !== "undefined" && sessionStorage.getItem("journalsetu-pricing-selection");
+  return <section className="form-panel auth-panel auth-verify"><AuthCardHeader /><h1>Verify your email</h1><p>Confirm your email address to activate your account, then sign in to continue.</p>{!done && <button disabled={busy} onClick={verify}>{busy ? "Verifying…" : "Verify my email"}</button>}{message && <p className="message" role="status">{message}</p>}{done && pendingCheckout && <p className="message">Your pending checkout is saved. Sign in to continue with your plan and add-ons.</p>}<p><Link className="textlink" href="/login">Log in</Link> · <Link className="textlink" href="/resend-verification">Request a new link</Link></p></section>;
 }

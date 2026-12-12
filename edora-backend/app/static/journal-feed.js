@@ -42,15 +42,41 @@
     return list;
   }
   function renderCurrent(data) {
-    var result = el("div"); var header = el("div", null, "journal-page-heading");
-    header.appendChild(el("h1", "Current"));
-    if (data.issue) header.appendChild(el("strong", issueLabel(data.issue), "journal-volume-inline"));
-    result.appendChild(header);
-    if (!data.issue) result.appendChild(el("p", "No current issue has been published yet."));
-    else {
-      result.appendChild(el("h2", data.issue.title, "journal-current-issue-title"));
-      result.appendChild(articlesList(data.issue));
+    if (!Array.isArray(data.volumes)) throw new Error("Invalid publication hierarchy");
+    var result = el("div"); var params = new URLSearchParams(window.location.search);
+    var volumeId = params.get("volume"), issueId = params.get("issue");
+    var volumes = data.volumes;
+    var selectedVolume = volumes.find(function (item) { return String(item.id) === volumeId; });
+    var selectedIssue = null;
+    volumes.forEach(function (volume) { volume.issues.forEach(function (issue) { if (String(issue.id) === issueId) selectedIssue = issue; }); });
+    function link(title, param, id) { var a = el("a", title); a.href = "?" + param + "=" + encodeURIComponent(id); return a; }
+    function issueBlock(issue, showArticles) {
+      var section = el("section", null, "journal-archive-issue");
+      var heading = el("div", null, "journal-list-header"); var title = el("h3");
+      title.appendChild(link(issue.title, "issue", issue.id)); heading.appendChild(title);
+      heading.appendChild(el("span", "Issue " + issue.number)); section.appendChild(heading);
+      if (showArticles) section.appendChild(articlesList(issue)); return section;
     }
+    result.appendChild(el("h1", issueId ? (selectedIssue ? selectedIssue.title : "Issue") : volumeId ? (selectedVolume ? selectedVolume.title : "Volume") : "Current"));
+    if (issueId || volumeId) { var back = el("a", "← All volumes", "journal-issue-back"); back.href = window.location.pathname; result.appendChild(back); }
+    if (issueId) {
+      if (selectedIssue) {
+        var detail = el("section", null, "journal-issue-detail");
+        var detailHeading = el("div", null, "journal-issue-detail-heading");
+        var detailTitle = el("div"); detailTitle.appendChild(el("span", "Published issue")); detailTitle.appendChild(el("h2", selectedIssue.title)); detailHeading.appendChild(detailTitle);
+        detailHeading.appendChild(el("span", "Volume " + selectedIssue.volume + " · Issue " + selectedIssue.number, "journal-issue-detail-meta")); detail.appendChild(detailHeading);
+        var detailBody = el("div", null, "journal-issue-detail-body"); var articleHeading = el("div", null, "journal-issue-articles-heading");
+        articleHeading.appendChild(el("h3", "Articles")); var count = selectedIssue.articles.length; articleHeading.appendChild(el("span", count + (count === 1 ? " article" : " articles"))); detailBody.appendChild(articleHeading);
+        detailBody.appendChild(articlesList(selectedIssue)); detail.appendChild(detailBody); result.appendChild(detail);
+      } else result.appendChild(el("p", "Issue not found."));
+    }
+    else if (volumeId) { if (selectedVolume) selectedVolume.issues.forEach(function (issue) { result.appendChild(issueBlock(issue, false)); }); else result.appendChild(el("p", "Volume not found.")); }
+    else if (!volumes.length) result.appendChild(el("p", "No published issues are available yet."));
+    else volumes.forEach(function (volume) {
+      var section = el("section", null, "journal-archive-volume"); var heading = el("div", null, "journal-list-header"); var title = el("h2");
+      title.appendChild(link(volume.title, "volume", volume.id)); heading.appendChild(title); heading.appendChild(el("span", "Volume " + volume.volume)); section.appendChild(heading);
+      volume.issues.forEach(function (issue) { section.appendChild(issueBlock(issue, true)); }); result.appendChild(section);
+    });
     return result;
   }
   function renderArchives(data) {
@@ -96,6 +122,7 @@
   }
   Array.prototype.forEach.call(document.querySelectorAll("[data-journal-feed]"), function (root) {
     var kind = root.getAttribute("data-journal-feed");
+    if (kind === "current") root.classList.add("journal-current-feed");
     var status = el("p", "Loading journal data..."); status.setAttribute("role", "status");
     var results = el("div"); var retry = el("button", "Retry"); retry.type = "button"; retry.hidden = true;
     root.appendChild(status); root.appendChild(results); root.appendChild(retry);
@@ -104,7 +131,7 @@
       try {
         if (!config || !config.api_origin || !config.editor_code || !config.journal_slug || !config.article_page) throw new Error("Missing journal configuration");
         var origin = safeLink(config.api_origin); if (!origin) throw new Error("Invalid API origin");
-        var url = new URL("/api/journal/" + (kind === "archives" ? "archive-tree" : kind), origin);
+        var url = new URL("/api/journal/" + (kind === "archives" ? "archive-tree" : kind === "current" ? "publication-tree" : kind), origin);
         url.searchParams.set("editor_code", config.editor_code); url.searchParams.set("journal_slug", config.journal_slug);
         if (kind === "article") {
           var id = new URLSearchParams(window.location.search).get("article_id") || "";

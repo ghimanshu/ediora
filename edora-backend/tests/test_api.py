@@ -324,6 +324,7 @@ def test_editor_profile_identity_is_read_only(client, setup):
 
 
 def test_private_journal_copies_and_tenant_isolation(client, setup, monkeypatch):
+    import copy
     from app.config import settings
     from app.seed_admin import seed_admin
     from app.models import WebsiteTemplate
@@ -342,6 +343,11 @@ def test_private_journal_copies_and_tenant_isolation(client, setup, monkeypatch)
     starter = client.get("/api/v1/templates", headers=first).json()[0]
     source_template = {"name": "Private Journal Source", "description": "Snapshot source", "layout": starter["layout"]}
     template = client.post("/api/v1/admin/templates", headers=admin, json=source_template).json()
+    alternate_layout = copy.deepcopy(starter["layout"])
+    alternate_layout["menu_position"] = "right"
+    alternate_template_response = client.post("/api/v1/admin/templates", headers=admin, json={"name": "Alternate Journal Design", "description": "Alternative library design", "layout": alternate_layout})
+    assert alternate_template_response.status_code == 201
+    alternate_template = alternate_template_response.json()
     source_page = {"menu_group": "Ethics", "title": "Source page", "slug": "source-one", "content_html": "<h2>Original</h2><p>Keep this content</p>"}
     page_one = client.post("/api/v1/admin/pages", headers=admin, json=source_page).json()
     assert page_one["menu_group"] == "Ethics"
@@ -385,10 +391,18 @@ def test_private_journal_copies_and_tenant_isolation(client, setup, monkeypatch)
     saved = client.patch(own_path, headers=first, json=private_page)
     assert saved.status_code == 200
     assert saved.json()["pages"][0]["content_html"] == "<p>Private content</p>"
-    import copy
     private_template = copy.deepcopy(source_template)
     private_template["layout"]["sections"][0]["background_color"] = "#112233"
-    assert client.patch("/api/v1/editor/journal/template", headers=first, json=private_template).status_code == 200
+    assert client.patch("/api/v1/editor/journal/template", json=private_template).status_code == 401
+    assert client.patch("/api/v1/editor/journal/template", headers=first, json=private_template).status_code == 403
+    assert client.patch("/api/v1/editor/journal/template", headers=admin, json=private_template).status_code == 403
+    assert client.patch(f'/api/v1/admin/editor-journals/{one["id"]}/template', headers=admin, json=private_template).status_code == 200
+    assert client.get("/api/v1/editor/journal", headers=first).json()["template_layout"]["sections"][0]["background_color"] == "#112233"
+    switched = client.patch(f'/api/v1/admin/editor-journals/{one["id"]}/template', headers=admin, json=alternate_template)
+    assert switched.status_code == 200
+    assert switched.json()["template_name"] == alternate_template["name"]
+    assert switched.json()["template_layout"]["menu_position"] == "right"
+    assert switched.json()["pages"] == saved.json()["pages"]
     assert client.get("/api/v1/editor/journal", headers=second).json()["template_layout"] == two["template_layout"]
     assert client.get("/api/v1/editor/journal", headers=second).json()["pages"] == two["pages"]
     assert client.get(f'/api/v1/admin/pages/{page_two["id"]}', headers=admin).json()["title"] == "Second source"

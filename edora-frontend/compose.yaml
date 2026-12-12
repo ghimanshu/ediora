@@ -21,9 +21,15 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://edora:${POSTGRES_PASSWORD:?Run deploy.ps1 first}@db:5432/edora
       FRONTEND_URL: https://${SITE_DOMAIN:?Run deploy.ps1 first}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_STARTTLS: "false"
+      SMTP_SSL: "false"
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 10s
@@ -46,6 +52,12 @@ services:
     depends_on:
       api:
         condition: service_healthy
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+      - "1025:1025"
   frontend:
     build: .
     restart: unless-stopped

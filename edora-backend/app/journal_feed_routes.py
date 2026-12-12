@@ -133,6 +133,16 @@ def archive_tree(editor_code: str = Path(pattern=r"^[a-z0-9]{8}$"),journal_slug:
         parent["issues"].append(issue)
     return {"editor_code":editor_code,"journal_slug":journal_slug,"volumes":list(volumes.values())}
 
+@router.get("/{editor_code}/{journal_slug}/publication-tree")
+def publication_tree(editor_code: str = Path(pattern=r"^[a-z0-9]{8}$"), journal_slug: str = Path(min_length=1,max_length=150,pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$"), db: DBSession = Depends(get_db)):
+    journal_id = public_journal_id(db, editor_code, journal_slug)
+    issues = db.scalars(select(JournalIssue).join(JournalVolume, JournalVolume.id == JournalIssue.volume_id).where(*issue_conditions(journal_id)).order_by(JournalVolume.published_at.desc().nullslast(), JournalVolume.id.desc(), JournalIssue.published_at.desc(), JournalIssue.id.desc())).all()
+    volumes = {}
+    for issue in serialize_issues(db, issues):
+        volume = volumes.setdefault(issue["volume_id"], {"id": issue["volume_id"], "title": issue["volume_title"], "volume": issue["volume"], "issues": []})
+        volume["issues"].append(issue)
+    return {"editor_code": editor_code, "journal_slug": journal_slug, "volumes": list(volumes.values())}
+
 
 @router.get("/{editor_code}/{journal_slug}/articles/{article_id}")
 def public_article_detail(article_id:int,editor_code: str = Path(pattern=r"^[a-z0-9]{8}$"),journal_slug: str = Path(min_length=1,max_length=150,pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$"),db: DBSession=Depends(get_db)):

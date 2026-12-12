@@ -143,6 +143,9 @@ def create_journal(data: JournalCreate, editor: Editor = Depends(editor_account)
 
 @router.patch("/journal/template", response_model=JournalOutput)
 def update_journal_template(data: TemplateInput, editor: Editor = Depends(editor_account), db: DBSession = Depends(get_db), journal_id: int | None = Query(None, gt=0)):
+    raise HTTPException(403, "Only administrators can change a journal template")
+
+def save_journal_template(data: TemplateInput, editor: Editor, db: DBSession, journal_id: int):
     journal = own_journal(db, editor.id, journal_id)
     identity=journal_identity(journal)
     journal.template_name = data.name

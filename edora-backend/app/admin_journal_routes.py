@@ -156,7 +156,7 @@ from app import journal_routes, account_routes
 
 @router.patch("/editor-journals/{journal_id}/template",response_model=JournalOutput)
 def admin_journal_template(journal_id:int,data:TemplateInput,admin:Editor=Depends(current_admin),db:DBSession=Depends(get_db)):
-    return journal_routes.update_journal_template(data,editor=journal_owner_for_admin(db,journal_id),db=db,journal_id=journal_id)
+    return journal_routes.save_journal_template(data,editor=journal_owner_for_admin(db,journal_id),db=db,journal_id=journal_id)
 
 @router.patch("/editor-journals/{journal_id}/logo",response_model=JournalOutput)
 def admin_journal_logo(journal_id:int,data:LogoUpload,admin:Editor=Depends(current_admin),db:DBSession=Depends(get_db)):

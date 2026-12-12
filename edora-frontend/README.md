@@ -82,9 +82,9 @@ Dependencies are recorded in package-lock.json. Use `npm ci` for reproducible in
 
 ## Website templates
 
-Super admins can create and edit templates at `/admin/templates`, with live previews of header, menu, content, and footer sections. Choose a horizontal, left-sidebar, or right-sidebar menu and use the arrows to reorder sections. Save persists the layout; cancel discards the draft. Two database starter templates are provided: Classic Journal and Sidebar Studio.
+Super admins can create and edit templates at `/admin/templates`, with live previews of header, menu, content, and footer sections. Choose a horizontal, left-sidebar, or right-sidebar menu and use the arrows to reorder sections. Save persists the layout; cancel discards the draft. Four database starter templates are provided: Classic Journal, Sidebar Studio, Cobalt Review, and Terracotta Editorial.
 
-Editors create their journal at `/dashboard/journal`: choose a template, select admin pages, and name the journal. Creation saves private template and page copies; later admin changes never replace journal content. Editors can edit their copied layout and HTML pages. Public hosting/publishing is not implemented here.
+Editors create their journal at `/dashboard/journal`: choose a template, select admin pages, and name the journal. Creation saves private template and page copies; changes to shared admin templates never replace these copies. Editors can edit their page content, but only admins can edit the design or apply another saved template after creation. Public hosting/publishing is not implemented here.
 
 Template requests use internal `/api/admin/templates`, `/api/templates`, and `/api/website/template` routes. The sibling backend's `ADMIN_API.md` documents validation and migration `0003`.
 
@@ -100,7 +100,7 @@ All page operations use `/api/admin/pages` and `/api/admin/pages/{id}`. See the 
 
 Signed-in editors see Profile and Journal in a compact left sidebar. `/dashboard` edits the current account profile. Changing an email signs the editor out and requires verification of the new address; protected account fields cannot be edited.
 
-`/dashboard/journal/new` creates a journal using the template-first wizard and selected admin pages. Copies are stored together in a transaction and remain independent across editors and from the admin library. Edit section colors, layout, and text in the private template editor, or use Tiptap to edit private page HTML. The saved website preview combines the journal layout and copied pages. Page-selection order becomes the website's page order.
+`/dashboard/journal/new` creates a journal using the template-first wizard and selected admin pages. Copies are stored together in a transaction and remain independent across editors and from the admin library. In an admin journal's Template tab, **Library template** applies a saved design and **Edit template** customizes the journal's current design. Editors can use Tiptap to edit private page HTML but cannot change the template. The saved website preview combines the journal layout and copied pages. Page-selection order becomes the website's page order.
 
 All calls use internal `/api/editor/*` routes. Backend migration 0006 and API contracts are documented in `../edora-backend/ADMIN_API.md`.
 
@@ -130,7 +130,7 @@ After journal creation, **My pages Ã¢â€ â€™ Add page** immediately sa
 
 ### Journal workspace sections
 
-My Journal uses four on-demand panels: Journal Info (name, website address, dates, and key details), Journal Template (personal design and editor), Journal Pages (private page creation, editing, and ordering), and Preview (saved website preview and external link). Open a section to load its component. Loaded panels retain local drafts while switching sections; full browser refresh still discards unsaved changes. Arrow keys, Home, and End navigate the section tabs.
+My Journal uses four on-demand panels: Journal Info (name, website address, dates, and key details), Journal Template (admin-managed design preview), Journal Pages (private page creation, editing, and ordering), and Preview (saved website preview and external link). Open a section to load its component. Loaded panels retain local drafts while switching sections; full browser refresh still discards unsaved changes. Arrow keys, Home, and End navigate the section tabs.
 
 
 ### Journal collection
@@ -144,7 +144,7 @@ Every journal starts as Draft. Tiles and the management banner display Draft, Pu
 
 ### Inspect editor templates as admin
 
-Admin → **Editor templates** lists editors' personal journal templates. Filter by editor and journal creation date (inclusive UTC dates), apply or clear filters, and navigate paginated results. **Open journal** opens a read-only inspection screen in a new tab. View the saved template, select pages, and inspect journal content without editing or changing its status. Inactive editor journals remain available to super admins. All inspection requests pass through GET-only internal admin APIs.
+Admin → **Editor templates** lists editors' journal templates. Filter by editor and journal creation date (inclusive UTC dates), apply or clear filters, and navigate paginated results. **Open journal** opens the journal management screen in a new tab. Admins can update the journal template and pages there; editors can view the template but cannot change it after journal creation. Inactive editor journals remain available to super admins.
 
 
 ### Download a journal as a website

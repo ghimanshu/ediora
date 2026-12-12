@@ -25,6 +25,8 @@ Migration 0002 adds role (default editor) and is_active (default true), preservi
 
 Migration `0003` adds `website_templates` (name, description, validated JSON layout, creation/update timestamps) and `website_template_selections` (one selected template per account). It inserts Classic Journal (horizontal menu) and Sidebar Studio (left menu) once; normal restarts do not overwrite edited layouts.
 
+Migration `0051` adds Cobalt Review (navy and slate, right-hand menu) and Terracotta Editorial (warm ivory and terracotta, horizontal menu) to the admin template library. Existing templates are preserved, and the migration does not overwrite templates with matching names.
+
 | Backend endpoint | Method | Purpose |
 | --- | --- | --- |
 | /api/v1/admin/templates | GET | List saved templates; super admin only |
@@ -90,10 +92,11 @@ Migration `0006` creates `editor_journals` (owned by an editor, with journal nam
 | /api/v1/editor/pages/{id} | GET | Read an admin source page |
 | /api/v1/editor/journal | GET | Own journal with copied layout and pages, or null |
 | /api/v1/editor/journal | POST | Atomically create private template/page copies |
-| /api/v1/editor/journal/template | PATCH | Edit own copied template using TemplateInput |
+| /api/v1/editor/journal/template | PATCH | Editors receive 403; only admins can change an existing journal's copied template |
 | /api/v1/editor/journal/pages/{id} | PATCH | Edit own copied page using PageInput |
+| /api/v1/admin/editor-journals/{id}/template | PATCH | Edit the journal's copied template or apply a selected library template; super admin only |
 
-All endpoints require an active verified editor account. No client-supplied owner ID is accepted. Copied-page lookups are scoped to the signed-in editor's journal; other editors' page IDs return 404. Admin accounts cannot use editor mutation endpoints. HTML sanitation and color validation are reused from admin schemas.
+Editor endpoints require an active verified editor account. No client-supplied owner ID is accepted. Copied-page lookups are scoped to the signed-in editor's journal; other editors' page IDs return 404. Admin accounts cannot use editor mutation endpoints. HTML sanitation and color validation are reused from admin schemas. Editors may select a starter template at journal creation, but only admins can change its template afterward. In the admin journal editor, a super admin can apply any saved library template to the journal. This replaces its copied design and keeps the journal's identity and pages; later library-template changes do not affect it.
 
 Create body: `name` (1â€“150 characters), `template_id`, and distinct `page_ids` (1â€“100). Pages are copied in selection order. Creation locks the editor and source rows, validates all selections, and commits the journal and pages in a single transaction. Missing sources return 404 without partial records; repeat creation returns 409. Admin edits/deletions after creation never update or remove existing journal copies. Copy edits never update masters or other journals. The older `/website/template` selection remains a separate legacy selection and is not a journal; dashboard creation requires explicit selection and confirmation.
 
@@ -514,7 +517,7 @@ See AccountSettings.md for the private GET/PATCH /api/v1/editor/account-settings
 
 ## Journal-owned header identity
 
-POST /api/v1/editor/journal accepts description (up to 2000 characters) alongside name. PATCH /api/v1/editor/journal/info accepts journal_name (1-150 characters) and description (up to 2000 characters). The name updates the journal display name while preserving its slug and URL. Name and description override header title/content in the personal template, preview, ZIP export and cached public journal info. Editor template saves preserve these identity fields; shared admin templates remain independent. Existing descriptions fall back to personal header content until edited. No database migration is needed: descriptions are stored in journal_info JSON.
+POST /api/v1/editor/journal accepts description (up to 2000 characters) alongside name. PATCH /api/v1/editor/journal/info accepts journal_name (1-150 characters) and description (up to 2000 characters). The name updates the journal display name while preserving its slug and URL. Name and description override header title/content in the journal template, preview, ZIP export and cached public journal info. Admin template edits preserve these identity fields; shared admin templates remain independent. Existing descriptions fall back to the copied header content until edited. No database migration is needed: descriptions are stored in journal_info JSON.
 
 
 ## Editorial article stages
