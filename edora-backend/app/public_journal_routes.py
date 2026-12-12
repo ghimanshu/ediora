@@ -46,5 +46,6 @@ def public_journal(request: Request, credentials: HTTPAuthorizationCredentials |
     pages = db.scalars(select(EditorJournalPage).where(EditorJournalPage.journal_id == journal.id).order_by(EditorJournalPage.position)).all()
     inactive_slugs = [page.slug for page in pages if not page.is_active]
     pages = [page for page in pages if page.is_active]
-    return {"logo_data_url": journal.logo_data_url, "inactive_page_slugs": inactive_slugs, "menu_order": menu_order(journal, pages, inactive_slugs), "editor_email": email, "journal_info": journal_identity(journal), "name": journal.name, "slug": journal.slug, "editor_code": code, "template_layout": journal_layout(journal),
+    from app.author_matrix import author_matrix
+    return {"author_matrix": author_matrix(db, journal.id), "logo_data_url": journal.logo_data_url, "inactive_page_slugs": inactive_slugs, "menu_order": menu_order(journal, pages, inactive_slugs), "editor_email": email, "journal_info": journal_identity(journal), "name": journal.name, "slug": journal.slug, "editor_code": code, "template_layout": journal_layout(journal),
             "pages": [{**PageInput(title="Editor Board" if is_board_page(p.slug,p.title) else p.title, slug=p.slug, content_html="<p>Editor Board</p>" if is_board_page(p.slug,p.title) else p.content_html).model_dump(), "menu_group": p.menu_group, "content_html":board_html(journal.journal_info) if is_board_page(p.slug,p.title) else p.content_html} for p in pages]}

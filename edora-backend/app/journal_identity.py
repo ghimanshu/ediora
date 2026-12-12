@@ -11,6 +11,8 @@ def journal_identity(journal):
 def journal_layout(journal):
     layout=deepcopy(journal.template_layout)
     info=journal_identity(journal)
+    if info.get("show_author_matrix") is not None:
+        layout["show_author_matrix"] = info["show_author_matrix"]
     for section in layout.get("sections",[]):
         if section.get("type")=="header":
             section["title"]=journal.name

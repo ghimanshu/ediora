@@ -47,6 +47,7 @@ class EditorialBoardMember(BaseModel):
         raise ValueError("Select a valid country")
 
 class JournalInfo(BaseModel):
+    show_author_matrix: bool | None = None
     journal_name: str | None = Field(default=None,min_length=1,max_length=150)
     description: str | None = Field(default=None,max_length=2000)
     journal_level:Literal["","National","International"]=""
@@ -188,6 +189,7 @@ class PublicJournalPage(BaseModel):
     content_html: str
 
 class PublicJournal(BaseModel):
+    author_matrix: dict[str, int] = Field(default_factory=dict)
     logo_data_url: str | None = None
     inactive_page_slugs: list[str] = Field(default_factory=list)
     menu_order: list[str] = Field(default_factory=list)

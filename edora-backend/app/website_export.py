@@ -121,6 +121,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
     styles.append(".journal-expertise{border:1px solid #d6e3db;border-radius:6px;padding:16px}.journal-expertise[hidden]{display:none}.journal-expertise-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}.journal-account-card .journal-expertise-grid label{display:flex;gap:8px;align-items:start;margin:0;padding:8px;border:1px solid #d6e3db;border-radius:5px;font-weight:400}.journal-account-card .journal-expertise-grid input{width:auto;margin:3px 0 0}")
     styles.append(".journal-header-right{display:flex;flex-direction:column;align-items:flex-end;gap:16px}.journal-account-nav{justify-content:flex-end;font:600 13px/1.4 system-ui,sans-serif}.journal-account-nav a,.journal-account-nav button{color:inherit;border:1px solid currentColor;border-radius:5px;padding:7px 11px;text-decoration:none;background:transparent;font:inherit;cursor:pointer}.journal-account-nav a:hover,.journal-account-nav button:hover{background:#ffffff20}.journal-header-right .journal-header-chief{max-width:none}@media(max-width:650px){.journal-header-right{width:100%;align-items:flex-end}.journal-header-right .journal-header-chief{align-self:flex-start}}")
     styles.append(".journal-logo{display:block;max-width:240px;max-height:100px;width:auto;height:auto;object-fit:contain;margin-bottom:12px}.footer-navigation{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:16px}.footer-navigation a{color:inherit;text-underline-offset:3px}.journal-powered-by{font-size:12px;margin:14px 0 0;opacity:.8}.journal-powered-by a{color:inherit;font-weight:600}")
+    styles.append((Path(__file__).parent / "static/author-matrix.css").read_text(encoding="utf-8"))
     styles.append((Path(__file__).parent / "static/journal-current.css").read_text(encoding="utf-8"))
     folder = journal.slug
     output = BytesIO()
@@ -136,6 +137,7 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
         for asset in ("citeproc.js","citation-styles.js","citation-runtime.js","CITATION_LICENSE.txt","journal-announcements.js"):
             archive.writestr(f"{folder}/assets/{asset}",(Path(__file__).parent/"static"/asset).read_text(encoding="utf-8"))
         archive.writestr(f"{folder}/assets/journal-feed.js", (Path(__file__).parent / "static/journal-feed.js").read_text(encoding="utf-8"))
+        archive.writestr(f"{folder}/assets/author-matrix.js", (Path(__file__).parent / "static/author-matrix.js").read_text(encoding="utf-8"))
         archive.writestr(f"{folder}/assets/journal-account.js", (Path(__file__).parent / "static/journal-account.js").read_text(encoding="utf-8"))
         archive.writestr(f"{folder}/assets/journal-submission.js", (Path(__file__).parent / "static/journal-submission.js").read_text(encoding="utf-8"))
         archive.writestr(f"{folder}/assets/journal-info.js", (Path(__file__).parent / "static/journal-info.js").read_text(encoding="utf-8"))
@@ -195,6 +197,8 @@ def build_website_zip(journal, pages, editor_code, api_origin="http://localhost:
                             links.extend(child_links)
                     body = '<nav class="navigation" aria-label="Journal pages">' + "".join(links) + '<span data-journal-articles-nav></span></nav>'
                 elif section.type == "content":
+                    if layout.show_author_matrix and page["slug"] == home["slug"]:
+                        content += '<section data-author-matrix></section><script defer src="assets/author-matrix.js"></script>'
                     body = '<article class="journal-main-content">' + content + "</article>"
                     show_submissions = layout.show_submissions if layout.show_submissions is not None else layout.show_journal_info
                     if layout.show_journal_info or show_submissions or layout.show_downloads:
