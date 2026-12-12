@@ -39,6 +39,9 @@ class Captcha(BaseModel):
     model_config=ConfigDict(extra='forbid',str_strip_whitespace=True)
 class Registration(Captcha):
     name:str=Field(min_length=1,max_length=80)
+    institution:str=Field(min_length=1,max_length=250)
+    country:str=Field(min_length=1,max_length=100)
+    state:str=Field(min_length=1,max_length=100)
     email:EmailStr=Field(max_length=254)
     phone:str=Field(default='',max_length=25,pattern=r'^(?:\+?[0-9 ()-]{7,25})?$')
     role:Literal['author','reviewer']
@@ -109,7 +112,7 @@ def register(data:Registration,editor_code:str,journal_slug:str,db:Session=Depen
     user=Editor(first_name=data.name,last_name='',phone=data.phone,gender='Prefer not to say',email=email,role=data.role,is_verified=True,password_hash=password_hasher.hash(password))
     db.add(user)
     try:
-        db.flush();db.add(JournalAccount(user_id=user.id,journal_id=journal.id))
+        db.flush();db.add(JournalAccount(user_id=user.id,journal_id=journal.id,institution=data.institution,country=data.country,state=data.state))
         if data.role=='reviewer': db.add(ReviewerProfile(reviewer_id=user.id,expertise=data.expertise))
         db.flush()
         password_email(user,journal,password,'journal_account_welcome')

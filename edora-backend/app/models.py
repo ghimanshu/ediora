@@ -445,6 +445,9 @@ class JournalAccount(Base):
     __tablename__ = "journal_accounts"
     user_id: Mapped[int] = mapped_column(ForeignKey("editors.id", ondelete="CASCADE"), primary_key=True)
     journal_id: Mapped[int] = mapped_column(ForeignKey("editor_journals.id", ondelete="CASCADE"), index=True)
+    institution: Mapped[str] = mapped_column(String(250), default="", server_default="")
+    country: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    state: Mapped[str] = mapped_column(String(100), default="", server_default="")
 
 class JournalAccountSession(Base):
     __tablename__ = "journal_account_sessions"
