@@ -24,7 +24,7 @@ router = APIRouter(prefix="/api/v1")
 bearer = HTTPBearer(auto_error=False)
 logger = logging.getLogger(__name__)
 GENERIC = {"message": "If eligible, a verification email has been sent. Check your inbox."}
-REGISTRATION_RECEIVED = {"message": "If eligible, your registration request has been submitted for administrator review."}
+REGISTRATION_RECEIVED = {"message": "Registration received. Check your email for the verification link."}
 
 def now():
     return datetime.now(timezone.utc)
@@ -86,15 +86,21 @@ def register(data: Register, db: DBSession = Depends(get_db)):
         raise HTTPException(422, "Incorrect verification code. Please try the new code.")
     if db.scalar(select(Editor).where(Editor.email == data.email)):
         return REGISTRATION_RECEIVED
-    editor = Editor(**data.model_dump(exclude={"password", "captcha_id", "captcha_answer"}), password_hash=password_hasher.hash(data.password), approval_status="Pending")
+    purchase = data.pending_purchase
+    editor = Editor(**data.model_dump(exclude={"password", "captcha_id", "captcha_answer", "pending_purchase"}), password_hash=password_hasher.hash(data.password), approval_status="Approved")
     db.add(editor)
     try:
         db.flush()
-        notify_admins(db,"Editor registration awaiting approval",f"A new editor registration requires review: {editor.first_name} {editor.last_name}.","/admin/editor-approvals")
         db.commit()
     except IntegrityError:
         db.rollback()
         return REGISTRATION_RECEIVED
+    verification_email(db, editor)
+    if purchase:
+        plan = str(purchase.get("plan", "Selected plan"))[:120]
+        addons = str(purchase.get("addons", "No add-ons selected"))[:2000]
+        notify(db, editor, "Continue your JournalSetu purchase", f"Your pending purchase is saved. Plan: {plan}. Add-ons: {addons}. Sign in after verifying your email to continue checkout.", "/pricing/checkout")
+        db.commit()
     return REGISTRATION_RECEIVED
 
 @router.post("/auth/resend-verification", status_code=202)
